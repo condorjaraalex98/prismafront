@@ -6,12 +6,12 @@ import { subirFotoAlServidor } from "@/utils/subirFotoServidor";
 import { useAuth } from "../../context/userContext";
 
 import RegistroBoton from "./modalboton";
+import RegistroSerFi from "./modalfincecom";
+import RegistroSerIn from "./modaliniciocecom";
+import RegistroOperador from "./modaloper";
 import RegistroRedes from "./modalredes";
 import RegistroOcurrenciat from "./modaltele";
 import RegistroOcurrencia from "./modalvvcam";
-import RegistroOperador from "./modaloper";
-import RegistroSerIn from "./modaliniciocecom";
-import RegistroSerFi from "./modalfincecom";
 
 export const API_URL =
   process.env.EXPO_PUBLIC_API_URL || "http://192.168.100.19:3000";
@@ -20,6 +20,9 @@ const R2_DOMAIN_DEFAULT = "pub-bce5ad6110584baca6912e8944cd2051.r2.dev";
 
 interface Ocurrencia {
   id_ocurrencia: number | string;
+  id_modalidad?: number | string;
+  id_ocurrencia_modalidad?: number | string;
+  codigo_modalidad?: number | string;
   fecha_reporte: string;
   distancia_metros?: number;
   placa_con_tipo?: string;
@@ -43,9 +46,11 @@ interface Ocurrencia {
   id_usuario: string;
   nombre_informante: string;
   modalidad_nombre: string;
-    turno: string;
+  turno: string;
   via_nombre?: string;
   camaras?: string[];
+  entidades?: Array<string | { nombre_entidad?: string; label?: string }>;
+  entidades_json?: string | Array<string | { nombre_entidad?: string; label?: string }>;
   fotos_json?: string | string[];
   lista_fotos?: string[];
   fotos?: string[];
@@ -66,6 +71,16 @@ const getHoyLocal = (): string => {
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
+};
+
+const esModalidad139Bloqueada = (reg?: Partial<Ocurrencia> | null): boolean => {
+  if (!reg) return false;
+  const idMod = Number(reg.id_modalidad ?? reg.id_ocurrencia_modalidad ?? 0);
+  const codMod = String(reg.codigo_modalidad ?? "").trim();
+  if (idMod === 139 || codMod === "139") return true;
+
+  const nombre = String(reg.modalidad_nombre ?? "").toUpperCase();
+  return /\b139\b/.test(nombre) || nombre.includes("INICIO DE SERVICIO");
 };
 
 const obtenerUrlFoto = (foto: any): string => {
@@ -142,39 +157,77 @@ const formatearFechaRegistro = (fechaReporte?: string, fallbackEvento?: string):
 };
 
 export default function ReportesWebScreen() {
+  const [listaModalidades, setListaModalidades] = useState<
+  Array<{ id: string | number; nombre: string }>
+>([]);
+
+useEffect(() => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+
+  (async () => {
+    try {
+      const res = await fetch(`${API_URL}/catalogos/modalidad`, {
+        signal: controller.signal,
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const lista = Array.isArray(data) ? data : data.data || [];
+
+      const normalizadas = lista
+        .map((m: any) => ({
+          id: m.id ?? m.id_modalidad ?? m.value ?? "",
+          nombre: m.nombre ?? m.modalidad_nombre ?? m.descripcion ?? m.label ?? "",
+        }))
+        .filter((m: any) => m.nombre);
+
+      if (isMountedRef.current) setListaModalidades(normalizadas);
+    } catch (err: any) {
+      if (err?.name !== "AbortError") {
+        console.error("Error al cargar modalidades:", err);
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+
+  return () => {
+    clearTimeout(timer);
+    controller.abort();
+  };
+}, []);
   const { userData } = useAuth();
   const userIdStable = userData?.id || null;
-const obtenerEstiloTurno = (turno: string | undefined | null) => {
-  // Limpiamos espacios y pasamos a minúsculas para evitar errores por mayúsculas/minúsculas
-  const t = turno?.trim().toLowerCase();
+ const obtenerEstiloTurno = (turno: string | undefined | null) => {
+    const t = turno?.trim().toLowerCase();
 
-  switch (t) {
-    case "m": // Mañana
-      return {
-        backgroundColor: "#f0f9ff", // Fondo azul muy sutil
+    switch (t) {
+      case "m":
+        return {
+          backgroundColor: "#f0f9ff",
+     
+          color: "#0f172a",
+        };
+      case "t":
+        return {
+          backgroundColor: "#fffbeb",
       
-        color: "#0f172a",           // Texto oscuro sobrio
-      };
-    case "t": // Tarde
-      return {
-        backgroundColor: "#fffbeb", // Fondo ámbar muy sutil
-     
-        color: "#0f172a",
-      };
-    case "n": // Noche
-      return {
-        backgroundColor: "#eef2ff", // Fondo índigo muy sutil
-     
-        color: "#0f172a",
-      };
-    default: // Por defecto (si está vacío o no coincide)
-      return {
-        backgroundColor: "#f8fafc",
-        borderLeftColor: "#cbd5e1",
-        color: "#64748b",
-      };
-  }
-};
+          color: "#0f172a",
+        };
+      case "n":
+        return {
+          backgroundColor: "#eef2ff",
+       
+          color: "#0f172a",
+        };
+      default:
+        return {
+          backgroundColor: "#f8fafc",
+          borderLeftColor: "#cbd5e1",
+          color: "#64748b",
+        };
+    }
+  };
   const [loading, setLoading] = useState(false);
   const [guardandoEdicion, setGuardandoEdicion] = useState(false);
   const [subiendoFotoEdicion, setSubiendoFotoEdicion] = useState(false);
@@ -344,7 +397,6 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
     fetchOcurrencias(paginaActual, registrosPorPagina);
   }, [paginaActual, registrosPorPagina, fetchOcurrencias]);
 
-  // Refresco seguro al cerrar cualquiera de los 7 modales sin doble petición
   const handleCloseModalInsert = useCallback(() => {
     setModalInsertOpen(null);
     fetchContadores();
@@ -363,7 +415,6 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
     fetchOcurrencias,
   ]);
 
-  // Validación de horas para el modal de edición (bloquea el botón Guardar)
   const horasEdicionInvalidas = useMemo(() => {
     if (
       !registroEditar?.hora_alerta ||
@@ -407,7 +458,6 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
     );
   }, [listaUbicaciones, filtroTexto]);
 
-  // Subida directa a R2 en el modal de edición (sin mandar Base64 pesado al PUT)
   const handleFileChangeEdicion = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const files = e.target.files;
@@ -458,7 +508,14 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
   );
 
   const handleGuardarCambios = async () => {
-    if (!registroEditar || guardandoEdicion || subiendoFotoEdicion) return;
+    if (
+      !registroEditar ||
+      esModalidad139Bloqueada(registroEditar) ||
+      guardandoEdicion ||
+      subiendoFotoEdicion
+    ) {
+      return;
+    }
     if (horasEdicionInvalidas) {
       alert("Corrige la secuencia u horario antes de guardar.");
       return;
@@ -779,7 +836,7 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
               <tr style={styles.thead}>
                 <th style={{ ...styles.th, width: "4%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>N°</th>
                 <th style={{ ...styles.th, width: "12%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>FECHA REGISTRO</th>
-                                <th style={{ ...styles.th, width: "2%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>TURNO</th>
+                <th style={{ ...styles.th, width: "2%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>TUR.</th>
                 <th style={{ ...styles.th, width: "15%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>PERSONAL</th>
                 <th style={{ ...styles.th, width: "10%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>ORIGEN</th>
                 <th style={{ ...styles.th, width: "18%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>MODALIDAD</th>
@@ -806,7 +863,7 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
               {loading ? (
                 <tr>
                   <td
-                    colSpan={filtroPropietario === "MIOS" ? 10 : 9}
+                    colSpan={filtroPropietario === "MIOS" ? 11 : 10}
                     style={{
                       textAlign: "center",
                       padding: "40px",
@@ -831,7 +888,7 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
               ) : reportesCompletos.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={filtroPropietario === "MIOS" ? 10 : 9}
+                    colSpan={filtroPropietario === "MIOS" ? 11 : 10}
                     style={{ textAlign: "center", padding: "30px", color: "#64748b" }}
                   >
                     No se encontraron registros.
@@ -842,6 +899,7 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
                   const vehiculosTexto = Array.isArray(item.vehiculos)
                     ? item.vehiculos.join(", ")
                     : item.placa_con_tipo || "";
+                  const bloqueada139 = esModalidad139Bloqueada(item);
 
                   return (
                     <tr
@@ -864,47 +922,47 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
                         </div>
                       </td>
 
-{(() => {
-  const estiloTurno = obtenerEstiloTurno(item.turno);
+                      {(() => {
+                        const estiloTurno = obtenerEstiloTurno(item.turno);
 
-  return (
-    <td
-      style={{
-        ...styles.td,
-        borderRight: "1px solid #e2e8f0",
-        borderLeft: `3px solid ${estiloTurno.borderLeftColor}`,
-        overflow: "hidden",
-        backgroundColor: estiloTurno.backgroundColor,
-        // Opcional por si la celda misma necesita altura para centrar verticalmente:
-        height: "100%", 
-      }}
-    >
-      <div 
-        style={{
-          ...styles.celdaTruncadaContainer,
-          display: "flex",           // <--- Activamos Flexbox
-          justifyContent: "center",  // <--- Centra horizontalmente
-          alignItems: "center",      // <--- Centra verticalmente
-          width: "100%",
-          height: "100%",
-        }}
-      >
-        <div
-          style={{
-            ...styles.txtB,
-            whiteSpace: "normal",
-            wordBreak: "break-word",
-            color: estiloTurno.color,
-            fontWeight: 600,
-            textAlign: "center",     // <--- Asegura que el texto multilínea también esté centrado
-          }}
-        >
-          {item.turno || "---"}
-        </div>
-      </div>
-    </td>
-  );
-})()}
+                        return (
+                          <td
+                            style={{
+                              ...styles.td,
+                              borderRight: "1px solid #e2e8f0",
+                              borderLeft: `3px solid ${estiloTurno.borderLeftColor}`,
+                              overflow: "hidden",
+                              backgroundColor: estiloTurno.backgroundColor,
+                              height: "100%",
+                            }}
+                          >
+                            <div
+                              style={{
+                                ...styles.celdaTruncadaContainer,
+                                display: "flex",
+                                justifyContent: "center",
+                                alignItems: "center",
+                                width: "100%",
+                                height: "100%",
+                              }}
+                            >
+                              <div
+                                style={{
+                                  ...styles.txtB,
+                                  whiteSpace: "normal",
+                                  wordBreak: "break-word",
+                                  color: estiloTurno.color,
+                                  fontWeight: 600,
+                                  textAlign: "center",
+                                }}
+                              >
+                                {item.turno || "---"}
+                              </div>
+                            </div>
+                          </td>
+                        );
+                      })()}
+
                       <td style={{ ...styles.td, verticalAlign: "top", borderRight: "1px solid #e2e8f0" }}>
                         <div style={styles.celdaTruncadaContainer}>
                           <div style={{ ...styles.txtB, whiteSpace: "normal", wordBreak: "break-word" }} title={item.persona_nombre_completo}>
@@ -1021,8 +1079,11 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
                       {filtroPropietario === "MIOS" && (
                         <td style={{ ...styles.td, textAlign: "center", verticalAlign: "top" }}>
                           <button
+                            type="button"
+                            disabled={bloqueada139}
                             onClick={(e) => {
                               e.stopPropagation();
+                              if (bloqueada139) return;
                               setRegistroEditar({
                                 ...item,
                                 lista_fotos: item.lista_fotos || item.fotos || [],
@@ -1030,19 +1091,28 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
                               fetchLugares("default");
                             }}
                             style={{
-                              background: "#f8fafc",
-                              border: "1px solid #cbd5e1",
+                              background: bloqueada139 ? "#f1f5f9" : "#f8fafc",
+                              border: `1px solid ${bloqueada139 ? "#e2e8f0" : "#cbd5e1"}`,
                               borderRadius: "6px",
-                              cursor: "pointer",
+                              cursor: bloqueada139 ? "not-allowed" : "pointer",
+                              opacity: bloqueada139 ? 0.45 : 1,
                               padding: "5px 10px",
                               display: "inline-flex",
                               alignItems: "center",
                               justifyContent: "center",
-                              boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+                              boxShadow: bloqueada139 ? "none" : "0 1px 2px rgba(0,0,0,0.05)",
                             }}
-                            title="Editar registro"
+                            title={
+                              bloqueada139
+                                ? "Modalidad 139 (Inicio de servicio) no editable"
+                                : "Editar registro"
+                            }
                           >
-                            <Ionicons name="pencil" size={15} color={MJM_BLUE} />
+                            <Ionicons
+                              name="pencil"
+                              size={15}
+                              color={bloqueada139 ? "#94a3b8" : MJM_BLUE}
+                            />
                           </button>
                         </td>
                       )}
@@ -1218,6 +1288,7 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
                           : "S/H"}
                       </div>
                     </div>
+
                     <div style={{ textAlign: "center", flex: 1, borderLeft: "1px solid #eee", borderRight: "1px solid #eee" }}>
                       <span style={styles.infoLabel}>Hora Llegada:</span>
                       <div style={styles.infoValue}>
@@ -1259,10 +1330,53 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
                       {detalleSeleccionado.numero_telefono}
                     </span>
                   </div>
-                  <div style={styles.infoRowGrid}>
+                <div style={styles.infoRowGrid}>
                     <span style={styles.infoLabel}>Derivado:</span>
                     <span style={styles.infoValue}>
-                      {detalleSeleccionado.unidad_encargada || "S/H"}
+                      {(() => {
+                        const rawEntidades =
+                          detalleSeleccionado.entidades ??
+                          detalleSeleccionado.entidades_json;
+
+                        let listaEntidades: any[] = [];
+                        if (Array.isArray(rawEntidades)) {
+                          listaEntidades = rawEntidades;
+                        } else if (typeof rawEntidades === "string" && rawEntidades.trim()) {
+                          try {
+                            const parsed = JSON.parse(rawEntidades);
+                            if (Array.isArray(parsed)) listaEntidades = parsed;
+                          } catch {
+                            listaEntidades = rawEntidades
+                              .split(",")
+                              .map((s) => s.trim())
+                              .filter(Boolean);
+                          }
+                        }
+
+                        const nombres = listaEntidades
+                          .map((e) =>
+                            typeof e === "string"
+                              ? e
+                              : e?.nombre_entidad || e?.label || ""
+                          )
+                          .filter(Boolean);
+
+                        if (nombres.length > 0) {
+                          return (
+                            <ol style={{ margin: 0, paddingLeft: "20px" }}>
+                              {nombres.map((entidad, index) => (
+                                <li key={index}>{entidad}</li>
+                              ))}
+                            </ol>
+                          );
+                        }
+
+                        return (
+                          <span>
+                            {detalleSeleccionado.unidad_encargada || "SERENAZGO"}
+                          </span>
+                        );
+                      })()}
                     </span>
                   </div>
                 </div>
@@ -1366,7 +1480,7 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
       )}
 
       {/* MODAL EDICIÓN */}
-      {registroEditar && (
+      {registroEditar && !esModalidad139Bloqueada(registroEditar) && (
         <div
           style={styles.overlay}
           onClick={() => {
@@ -1389,19 +1503,78 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
               {/* COLUMNA 1 */}
               <div style={{ flex: 1, minWidth: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: "10px" }}>
                 <div style={{ padding: "12px", backgroundColor: "#f8fafc", borderRadius: "4px", border: "1px solid #e2e8f0" }}>
-                  <div
-                    style={{
-                      fontSize: "12px",
-                      color: MJM_BLUE,
-                      fontWeight: "700",
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                    }}
-                    title={registroEditar.modalidad_nombre ?? ""}
-                  >
-                    {registroEditar.modalidad_nombre ?? ""}
-                  </div>
+                <div
+  style={{
+    padding: "12px",
+    backgroundColor: "#ffffff",
+    borderRadius: "4px",
+    border: "1px solid #cbd5e1",
+  }}
+>
+  <div
+    style={{
+      fontSize: "10px",
+      color: MJM_BLUE,
+      marginBottom: "6px",
+      fontWeight: "bold",
+    }}
+  >
+    MODALIDAD
+  </div>
+
+  <select
+    value={String(registroEditar.id_modalidad ?? "")}
+    onChange={(e) => {
+      const idSeleccionado = e.target.value;
+      const encontrada = listaModalidades.find(
+        (m) => String(m.id) === idSeleccionado
+      );
+
+      setRegistroEditar((prev) =>
+        prev
+          ? {
+              ...prev,
+              id_modalidad: encontrada ? encontrada.id : idSeleccionado,
+              modalidad_nombre: encontrada
+                ? encontrada.nombre
+                : prev.modalidad_nombre,
+            }
+          : null
+      );
+    }}
+    style={{
+      width: "100%",
+      padding: "8px 10px",
+      border: "1px solid #cbd5e1",
+      borderRadius: "4px",
+      backgroundColor: "#ffffff",
+      color: "#000000",
+      fontSize: "12px",
+      fontWeight: "700",
+      boxSizing: "border-box",
+      cursor: "pointer",
+    }}
+    title={registroEditar.modalidad_nombre ?? ""}
+  >
+    {/* Si la modalidad actual del registro no está en el catálogo cargado, la conserva visible */}
+    {registroEditar.modalidad_nombre &&
+      !listaModalidades.some(
+        (m) =>
+          String(m.id) === String(registroEditar.id_modalidad ?? "") ||
+          m.nombre === registroEditar.modalidad_nombre
+      ) && (
+        <option value={String(registroEditar.id_modalidad ?? "")}>
+          {registroEditar.modalidad_nombre}
+        </option>
+      )}
+
+    {listaModalidades.map((mod) => (
+      <option key={String(mod.id)} value={String(mod.id)}>
+        {mod.nombre}
+      </option>
+    ))}
+  </select>
+</div>
                 </div>
 
                 {[
@@ -1427,7 +1600,7 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
               {/* COLUMNA 2 */}
               <div style={{ flex: 1, minWidth: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: "10px" }}>
                 <div style={{ padding: "12px", border: "1px solid #e2e8f0", borderRadius: "4px", backgroundColor: "#fff" }}>
-                  <div style={{ fontSize: "12px", color: MJM_BLUE, marginBottom: "4px", fontWeight: "bold" }}>
+                  <div style={{ fontSize: "10px", color: MJM_BLUE, marginBottom: "4px", fontWeight: "bold" }}>
                     FECHA DEL EVENTO
                   </div>
                   <input
@@ -1446,6 +1619,61 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
                     }}
                     style={{ width: "100%", padding: "8px", border: "1px solid #cbd5e1", borderRadius: "4px", boxSizing: "border-box" }}
                   />
+                </div>
+
+                <div
+                  style={{
+                    padding: "12px",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "4px",
+                    backgroundColor: "#fff",
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: "10px",
+                      color: MJM_BLUE,
+                      marginBottom: "6px",
+                      fontWeight: "bold",
+                    }}
+                  >
+                    TURNO
+                  </div>
+
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    {[
+                      { label: "M", title: "Mañana", value: "M" },
+                      { label: "T", title: "Tarde", value: "T" },
+                      { label: "N", title: "Noche", value: "N" },
+                    ].map((item) => {
+                      const activo = registroEditar.turno === item.value;
+                      return (
+                        <button
+                          key={item.value}
+                          type="button"
+                          title={item.title}
+                          onClick={() =>
+                            setRegistroEditar((prev) =>
+                              prev ? { ...prev, turno: item.value } : null
+                            )
+                          }
+                          style={{
+                            flex: 1,
+                            padding: "8px 0",
+                            borderRadius: "4px",
+                            border: `1.5px solid ${activo ? MJM_BLUE : "#cbd5e1"}`,
+                            backgroundColor: activo ? MJM_BLUE : "#f8fafc",
+                            color: activo ? "#ffffff" : MJM_BLUE,
+                            fontWeight: "bold",
+                            fontSize: "13px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>

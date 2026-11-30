@@ -84,7 +84,7 @@ const INICIO = [
     nombre: 'Fin de Servicio',
     
    color: "#0056b3",
-    bg: '#fdf2f2',
+    bg: '#e6f0fa',
     ruta: '/finser',
     icono: 'stop-outline',
   },
@@ -98,7 +98,7 @@ const UNIDADES_APOYO = [
     ruta: "/gar",
     icono: "people",
     color: "#0056b3",
-    bg: "#fff5f9",
+   bg: '#e6f0fa',
   },
   {
     id: "8",
@@ -151,6 +151,7 @@ export default function PrincipalScreen() {
         </TouchableOpacity>
 
         {/* SECCIÓN 3: REPORTES Y NOVEDADES GENERALES (No recurrentes) */}
+       {/* SECCIÓN: NOVEDADES GENERALES */}
         <View style={styles.categoryContainer}>
           <View style={styles.categoryHeader}>
             <Ionicons name="document-text-outline" size={14} color="#0056b3" />
@@ -163,7 +164,7 @@ export default function PrincipalScreen() {
             {OTRAS_ACTIVIDADES.map((item) => (
               <TouchableOpacity
                 key={item.id}
-                style={[styles.cardFull, { borderColor: item.color }]}
+                style={[styles.cardFull, styles.cardWide, { borderColor: item.color }]}
                 activeOpacity={0.8}
                 onPress={() => router.push(item.ruta as any)}
               >
@@ -188,39 +189,48 @@ export default function PrincipalScreen() {
               </TouchableOpacity>
             ))}
           </View>
+        </View>
 
-         <View style={styles.grid}>
-  {INICIO.map((item) => (
-    <TouchableOpacity
-      key={item.id}
-      style={[styles.cardFull, { borderColor: item.color }]}
-      activeOpacity={0.8}
-      onPress={() => router.push(item.ruta as any)}
-    >
-      <View style={[styles.iconCircle, { backgroundColor: item.bg }]}>
-        <Ionicons
-          name={item.icono as any}
-          size={26}
-          color={item.color}
-        />
-      </View>
-      <View style={{ flex: 1, marginLeft: 12 }}>
-        <ThemedText
-          style={[styles.cardTitleLeft, { color: item.color }]}
-        >
-          {item.nombre}
-        </ThemedText>
-        
-        <ThemedText style={styles.cardSubtitle}>
-          {item.id === 'fin_de_servicio' || item.nombre.includes('Fin') 
-            ? '30 minutos de tolerancia, moto, camioneta obligatorio'
-            : '30 minutos de tolerancia'}
-        </ThemedText>
-      </View>
-      <Ionicons name="chevron-forward" size={18} color={item.color} />
-    </TouchableOpacity>
-  ))}
-</View>
+        {/* SECCIÓN: REPORTE DE SERVICIO */}
+        <View style={styles.categoryContainer}>
+          <View style={styles.categoryHeader}>
+            <Ionicons name="time-outline" size={14} color="#0056b3" />
+            <ThemedText style={styles.categoryTitle}>
+              REPORTE DE SERVICIO
+            </ThemedText>
+          </View>
+
+          <View style={styles.grid}>
+            {INICIO.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                style={[styles.cardFull, { borderColor: item.color }]}
+                activeOpacity={0.8}
+                onPress={() => router.push(item.ruta as any)}
+              >
+                <View style={[styles.iconCircle, { backgroundColor: item.bg }]}>
+                  <Ionicons
+                    name={item.icono as any}
+                    size={26}
+                    color={item.color}
+                  />
+                </View>
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <ThemedText
+                    style={[styles.cardTitleLeft, { color: item.color }]}
+                  >
+                    {item.nombre}
+                  </ThemedText>
+                  <ThemedText style={styles.cardSubtitle}>
+                    {item.id === "fin_de_servicio" || item.nombre.includes("Fin")
+                      ? "Moto, camioneta obligatorio"
+                      : ""}
+                  </ThemedText>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={item.color} />
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
 
         {/* SECCIÓN 1: ACTIVIDADES OPERATIVAS RECURRENTES */}
@@ -357,6 +367,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     height: 125,
+  },
+  cardWide: {
+    width: "100%",
   },
   cardFull: {
     backgroundColor: "white",

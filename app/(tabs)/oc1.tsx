@@ -137,7 +137,7 @@ const resetFormulario = () => {
      estadoOcurrencia: "VERIFICADO",referencia: "",
     id_radio: null,
     id_zona: null,
-    unidad_encargada: "SERENAZGO",
+    unidad_encargada: null,
     fecha_evento: getHoy(),
     grupo: null,
   });
@@ -173,7 +173,7 @@ const resetFormulario = () => {
      estadoOcurrencia: "VERIFICADO",referencia: "",
    id_radio: null as number | string | null, // <-- AQUÍ: Permite números, strings y null
   id_zona: null as number | string | null,  // <-- Recomendado hacer lo mismo para id_zona
-    unidad_encargada: "SERENAZGO",
+    unidad_encargada: null,
     fecha_evento: getHoy(),
     grupo: null,
   });

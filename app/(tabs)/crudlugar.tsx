@@ -46,7 +46,7 @@ const INITIAL_LUGAR_STATE = {
   latitud: "-12.065247",
   longitud: "-77.044894",
   estado: 1,
-  unidad_encargada: "SERENAZGO",
+  unidad_encargada: null,
 };
 
 const str = (val: unknown): string =>

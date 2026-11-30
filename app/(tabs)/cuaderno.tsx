@@ -116,7 +116,7 @@ export default function RegistroOcurrencia() {
       nombre_punto_gps: "",
       estadoOcurrencia: "VERIFICADO",
       referencia: "",
-      unidad_encargada: "SERENAZGO",
+      unidad_encargada: null,
       fecha_evento: getHoy(),
       grupo: null as any,
     }),

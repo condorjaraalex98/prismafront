@@ -95,9 +95,10 @@ export default function RegistroOperador({
       estadoOcurrencia: "PENDIENTE",
       referencia: "",
       detalle_llamada: { numero_telefono: "", nombre_informante: "" },
-      unidad_encargada: "SERENAZGO",
+      unidad_encargada: null,
       fecha_evento: getHoy(),
       grupo: null as any,
+      entidades_seleccionadas: [] as number[], // <-- NUEVO
     }),
     [getHoy, userIdStable]
   );
@@ -119,6 +120,7 @@ export default function RegistroOperador({
   const [catalogos, setCatalogos] = useState({
     lugares: [] as any[],
     id_personal_operativo: [] as any[],
+    entidades: [] as any[], // <-- Agrega esta línea
   });
 
   const catalogosCargadosRef = useRef(false);
@@ -168,6 +170,7 @@ export default function RegistroOperador({
       ...ESTADO_INICIAL,
       id_usuario: userIdStable,
       fecha_evento: getHoy(),
+      entidades_seleccionadas: [], // <-- NUEVO
     });
   }, [ESTADO_INICIAL, userIdStable, getHoy]);
 
@@ -241,6 +244,7 @@ export default function RegistroOperador({
       catalogosCargadosRef.current = true;
       setCatalogos({
         lugares: data.lugares || [],
+        entidades: data.entidades || [], // <-- NUEVO
         id_personal_operativo: (data.personal_operativo || []).filter(
           (persona: any) => Number(persona.value) !== Number(miPersonaId)
         ),
@@ -483,7 +487,20 @@ export default function RegistroOperador({
     });
     setForm((f) => ({ ...f, [campo]: ahora }));
   }, []);
-
+const toggleEntidadMosaico = useCallback((idEntidad: number) => {
+    setForm((prev: any) => {
+      const actuales: number[] = Array.isArray(prev.entidades_seleccionadas)
+        ? prev.entidades_seleccionadas
+        : [];
+      const existe = actuales.includes(idEntidad);
+      return {
+        ...prev,
+        entidades_seleccionadas: existe
+          ? actuales.filter((id) => id !== idEntidad)
+          : [...actuales, idEntidad],
+      };
+    });
+  }, []);
   const enviarRegistro = async () => {
     if (submittingRef.current) return;
 
@@ -505,7 +522,14 @@ export default function RegistroOperador({
 
     const controller = new AbortController();
     const requestTimeout = setTimeout(() => controller.abort(), 30000);
-
+const entidadesDetallePayload =
+        derivarUnidad &&
+        Array.isArray(form.entidades_seleccionadas) &&
+        form.entidades_seleccionadas.length > 0
+          ? form.entidades_seleccionadas.map((idEnt: any) => ({
+              id_entidad: Number(idEnt),
+            }))
+          : null;
     try {
       const bodyEnviar = {
         ...form,
@@ -515,6 +539,7 @@ export default function RegistroOperador({
         id_personal_ids: form.id_personal_operativo.map((p) => Number(p.value)),
         id_camara: form.id_camara.map((c) => c.value).join(","),
         detalle_llamada: form.detalle_llamada,
+        entidades_detalle: entidadesDetallePayload, // <-- NUEVO
         fotos: [],
       };
 
@@ -1155,123 +1180,144 @@ export default function RegistroOperador({
                     </View>
 
                     {/* UNIDAD / DERIVACIÓN */}
-                    <View style={styles.unidadBox}>
-                      <ThemedText style={styles.labelMicro}>
-                        UNIDAD PRINCIPAL:
-                      </ThemedText>
-                      <View style={styles.unidadSerenazgoBadge}>
-                        <Ionicons
-                          name="checkbox"
-                          size={20}
-                          color="white"
-                          style={{ marginRight: 8 }}
-                        />
-                        <ThemedText
-                          style={{
-                            fontSize: 12,
-                            fontWeight: "bold",
-                            color: "white",
-                          }}
-                        >
-                          Serenazgo
-                        </ThemedText>
-                      </View>
+                  <View style={styles.unidadBox}>
+  <ThemedText style={styles.labelMicro}>UNIDAD PRINCIPAL:</ThemedText>
+  <View style={styles.unidadSerenazgoBadge}>
+    <Ionicons
+      name="checkbox"
+      size={20}
+      color="white"
+      style={{ marginRight: 8 }}
+    />
+    <ThemedText
+      style={{
+        fontSize: 12,
+        fontWeight: "bold",
+        color: "white",
+      }}
+    >
+      Serenazgo
+    </ThemedText>
+  </View>
 
-                      <Pressable
-                        onPress={() => {
-                          const nuevoEstado = !derivarUnidad;
-                          setDerivarUnidad(nuevoEstado);
-                          setForm((f) => ({
-                            ...f,
-                            unidad_encargada: nuevoEstado
-                              ? "FISCALIZACION"
-                              : "SERENAZGO",
-                          }));
-                        }}
-                        style={{
-                          flexDirection: "row",
-                          alignItems: "center",
-                          gap: 8,
-                          paddingTop: 4,
-                        }}
+  <Pressable
+    onPress={() => {
+      const nuevoEstado = !derivarUnidad;
+      setDerivarUnidad(nuevoEstado);
+      setForm((f: any) => ({
+        ...f,
+        unidad_encargada: "SERENAZGO",
+        entidades_seleccionadas: nuevoEstado
+          ? f.entidades_seleccionadas || []
+          : [],
+      }));
+    }}
+    style={{
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingTop: 4,
+    }}
+  >
+    <Ionicons
+      name={derivarUnidad ? "checkbox" : "square-outline"}
+      size={22}
+      color={MJM_BLUE}
+    />
+    <ThemedText
+      style={{
+        fontSize: 12,
+        fontWeight: "bold",
+        color: MJM_BLUE,
+        flex: 1,
+      }}
+    >
+      ¿Derivar esta ocurrencia a otra área?
+    </ThemedText>
+  </Pressable>
+
+  {derivarUnidad && (
+          <View style={[styles.derivarAreasContainer, { marginTop: 8, paddingTop: 8 }]}>
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: 6,
+              }}
+            >
+              <ThemedText
+                style={{
+                  fontSize: 10,
+                  fontWeight: "bold",
+                  color: "#555",
+                }}
+              >
+                SELECCIONE UNA O MÁS ENTIDADES:
+              </ThemedText>
+  
+              {form.entidades_seleccionadas?.length > 0 && (
+                <View
+                  style={{
+                    backgroundColor: MJM_BLUE,
+                    paddingHorizontal: 8,
+                    paddingVertical: 2,
+                    borderRadius: 10,
+                  }}
+                >
+                  <ThemedText
+                    style={{ fontSize: 10, color: "white", fontWeight: "bold" }}
+                  >
+                    {form.entidades_seleccionadas.length} selec.
+                  </ThemedText>
+                </View>
+              )}
+            </View>
+  
+            <ScrollView
+              style={{ maxHeight: 115 }}
+              nestedScrollEnabled={true}
+              showsVerticalScrollIndicator={true}
+            >
+              <View style={[styles.mosaicoGrid, { flexWrap: "wrap", marginTop: 0 }]}>
+                {(catalogos.entidades || []).map((ent: any) => {
+                  const idEnt = Number(ent.value);
+                  const seleccionadas = Array.isArray(form.entidades_seleccionadas)
+                    ? form.entidades_seleccionadas
+                    : [];
+                  const seleccionada = seleccionadas.includes(idEnt);
+  
+                  return (
+                    <Pressable
+                      key={ent.value}
+                      onPress={() => toggleEntidadMosaico(idEnt)}
+                      style={[
+                        styles.mosaicoItem,
+                        { minWidth: "46%", flexGrow: 1, paddingVertical: 6 },
+                        seleccionada && styles.mosaicoSelected,
+                      ]}
+                    >
+                      <Ionicons
+                        name={seleccionada ? "checkbox" : "business-outline"}
+                        size={14}
+                        color={seleccionada ? "white" : MJM_BLUE}
+                      />
+                      <ThemedText
+                        style={[
+                          styles.mosaicoText,
+                          seleccionada && { color: "white" },
+                        ]}
                       >
-                        <Ionicons
-                          name={derivarUnidad ? "checkbox" : "square-outline"}
-                          size={22}
-                          color={MJM_BLUE}
-                        />
-                        <ThemedText
-                          style={{
-                            fontSize: 12,
-                            fontWeight: "bold",
-                            color: MJM_BLUE,
-                            flex: 1,
-                          }}
-                        >
-                          ¿Derivar esta ocurrencia a otra área?
-                        </ThemedText>
-                      </Pressable>
-
-                      {derivarUnidad && (
-                        <View style={styles.derivarAreasContainer}>
-                          <ThemedText
-                            style={{
-                              fontSize: 10,
-                              fontWeight: "bold",
-                              color: "#555",
-                              marginBottom: 8,
-                            }}
-                          >
-                            SELECCIONE EL ÁREA DESTINO:
-                          </ThemedText>
-                          <View style={{ flexDirection: "row", gap: 8 }}>
-                            {[
-                              { label: "Fiscalización", val: "FISCALIZACION" },
-                              {
-                                label: "Control Urbano",
-                                val: "CONTROL URBANO",
-                              },
-                              {
-                                label: "Limpieza Pública",
-                                val: "LIMPIEZA PUBLICA",
-                              },
-                            ].map((area) => {
-                              const activa =
-                                form.unidad_encargada === area.val;
-                              return (
-                                <Pressable
-                                  key={area.val}
-                                  onPress={() =>
-                                    setForm((f) => ({
-                                      ...f,
-                                      unidad_encargada: area.val,
-                                    }))
-                                  }
-                                  style={[
-                                    styles.areaBtn,
-                                    activa && {
-                                      backgroundColor: MJM_BLUE,
-                                      borderColor: MJM_BLUE,
-                                    },
-                                  ]}
-                                >
-                                  <ThemedText
-                                    style={{
-                                      fontSize: 11,
-                                      fontWeight: "bold",
-                                      textAlign: "center",
-                                      color: activa ? "white" : "#333",
-                                    }}
-                                  >
-                                    {area.label}
-                                  </ThemedText>
-                                </Pressable>
-                              );
-                            })}
-                          </View>
-                        </View>
-                      )}
-                    </View>
+                        {ent.label}
+                      </ThemedText>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </ScrollView>
+          </View>
+        )}
+</View>
                   </View>
                 </View>
               </View>
@@ -1473,7 +1519,7 @@ export const styles = StyleSheet.create({
     paddingRight: 150,      // <--- Aumenta este número para mover el modal más a la izquierda (antes 200)
     padding: Platform.OS === "web" ? 20 : 10,
   },
-  modalContent: {
+ modalContent: {
     backgroundColor: "white",
     width: "100%",
     maxWidth: 1380,
@@ -1670,8 +1716,9 @@ export const styles = StyleSheet.create({
     fontSize: 12,
     color: "#333",
   },
-  mosaicoGrid: {
+mosaicoGrid: {
     flexDirection: "row",
+    flexWrap: "wrap", // <-- NUEVO
     gap: 6,
     marginTop: 8,
     width: "100%",

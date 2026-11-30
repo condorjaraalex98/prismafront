@@ -157,7 +157,7 @@ const getHoy = () => {
     referencia: "",
     id_radio: null as number | string | null,
     id_zona: null as number | string | null,
-    unidad_encargada: "SERENAZGO",
+    unidad_encargada: null,
     fecha_evento: getHoy(),
     grupo: null,
   });
@@ -184,7 +184,7 @@ const getHoy = () => {
       referencia: "",
       id_radio: null,
       id_zona: null,
-      unidad_encargada: "SERENAZGO",
+      unidad_encargada: null,
       fecha_evento: getHoy(),
       grupo: null,
     });

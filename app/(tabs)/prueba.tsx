@@ -132,7 +132,7 @@ const getHoy = () => {
  turno: null,
     nombre_punto_gps: "",
      estadoOcurrencia: "PENDIENTE",referencia: "",
-    unidad_encargada: "SERENAZGO",
+    unidad_encargada: null,
     fecha_evento: getHoy(),
     grupo: null,
   });
@@ -357,7 +357,7 @@ const confirmIOSSelection = () => {
  turno: null,
       nombre_punto_gps: "",
        estadoOcurrencia: "PENDIENTE",referencia: "",
-      unidad_encargada: "SERENAZGO",
+      unidad_encargada: null,
       fecha_evento: getHoy(),
       grupo: null,
     });

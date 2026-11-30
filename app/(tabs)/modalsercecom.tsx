@@ -164,7 +164,7 @@ export default function RegistroSer({
     referencia: "",
     id_radio: null as number | string | null,
     id_zona: null as number | string | null,
-    unidad_encargada: "SERENAZGO",
+    unidad_encargada: null,
     fecha_evento: getHoy(),
     grupo: null,
   });
@@ -201,7 +201,7 @@ export default function RegistroSer({
       referencia: "",
       id_radio: null,
       id_zona: null,
-      unidad_encargada: "SERENAZGO",
+      unidad_encargada: null,
       fecha_evento: getHoy(),
       grupo: null,
     });
@@ -1256,15 +1256,15 @@ const styles = StyleSheet.create({
     marginBottom: 5,
   },
   btnAddUnit: { backgroundColor: MJM_BLUE, padding: 10, borderRadius: 10 },
-  mosaicoGrid: {
+mosaicoGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 12,
+    justifyContent: "space-between",
+    rowGap: 10,
     marginTop: 10,
-    justifyContent: "flex-start",
   },
-  mosaicoItem: {
-    width: "48%",
+ mosaicoItem: {
+    width: "48.2%",
     backgroundColor: "#fff",
     paddingVertical: 14,
     paddingHorizontal: 8,
