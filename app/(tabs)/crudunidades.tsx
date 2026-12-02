@@ -26,7 +26,7 @@ import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import * as XLSX from "xlsx";
 
 const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL || "http://192.168.100.19:3000";
+  process.env.EXPO_PUBLIC_API_URL || "http://192.168.100.24:3000";
 
 const DEFAULT_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 

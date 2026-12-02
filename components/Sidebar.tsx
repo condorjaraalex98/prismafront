@@ -345,6 +345,20 @@ export const Sidebar = (props: any) => {
                 onPress={() => navigateTo("mapa")}
                 isSubItem
               />
+
+              
+            )}
+  {(showOtros || userRolId === 6) && (
+              <MenuOption
+                icon="map-outline"
+                label="Contra el Patrimonio"
+                isActive={activeRoute === "delito"}
+                isExpanded={true}
+                onPress={() => navigateTo("delito")}
+                isSubItem
+              />
+
+              
             )}
 
             {userRolId === 1 && (

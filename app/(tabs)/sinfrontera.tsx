@@ -33,7 +33,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../../context/userContext";
 
 export const API_URL =
-  process.env.EXPO_PUBLIC_API_URL || "http://192.168.100.19:3000";
+  process.env.EXPO_PUBLIC_API_URL || "http://192.168.100.24:3000";
 
 type FotoEstado = {
   id: string;
@@ -41,6 +41,8 @@ type FotoEstado = {
   url_remota: string | null;
   uploading: boolean;
 };
+
+type RolParticipacion = "RESPONSABLE" | "APOYO" | null;
 
 const MJM_BLUE = "#024885";
 const ID_CAMIONETA = 1;
@@ -155,6 +157,8 @@ export default function RegistroOcurrencia() {
   const getHoy = useCallback(() => formatearDateAYYYYMMDD(new Date()), []);
 
   const [fotos, setFotos] = useState<FotoEstado[]>([]);
+  const [rolParticipacion, setRolParticipacion] =
+    useState<RolParticipacion>(null);
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -333,6 +337,7 @@ export default function RegistroOcurrencia() {
 
   const limpiarFormulario = useCallback(() => {
     setStep(1);
+    setRolParticipacion(null);
     fotosRef.current.forEach((f) => liberarUriPreview(f.uri));
     idsEnProcesoRef.current.clear();
     setFotos([]);
@@ -975,43 +980,57 @@ export default function RegistroOcurrencia() {
   } = useMemo(() => {
     const actual = form.descripcion || "";
     const lineas = actual.split("\n");
-    const primeraLinea = lineas[0] || "";
-    const tieneTitulo = primeraLinea.startsWith(BASE_FRASE_SIN_FRONTERA);
-    const esNoRealizado = primeraLinea.includes("NO REALIZADO");
+    const rawPrimera = lineas[0] || "";
+    const limpiaPrimera = rawPrimera.replace(/^(RESPONSABLE|APOYO)\s*-\s*/i, "");
+    const tieneTitulo = limpiaPrimera.startsWith(BASE_FRASE_SIN_FRONTERA);
+    const esNoRealizado = limpiaPrimera.includes("NO REALIZADO");
 
     const activos = esNoRealizado
       ? []
       : tieneTitulo
       ? LISTA_DISTRITOS_SIN_FRONTERA.filter(
           (d) =>
-            primeraLinea.includes(d) ||
-            (d === "OTROS" && primeraLinea.includes("OTROS:"))
+            limpiaPrimera.includes(d) ||
+            (d === "OTROS" && limpiaPrimera.includes("OTROS:"))
         )
       : [];
 
     const otrosOn = activos.includes("OTROS");
     let otroTxt = "";
-    if (otrosOn && primeraLinea.includes("OTROS:")) {
-      const partes = primeraLinea.split("OTROS:");
+    if (otrosOn && limpiaPrimera.includes("OTROS:")) {
+      const partes = limpiaPrimera.split("OTROS:");
       if (partes[1]) {
         otroTxt = partes[1].split("\n")[0].trim();
       }
     }
 
-    const libre = tieneTitulo
+    const rawLibre = tieneTitulo
       ? lineas.slice(2).join("\n") ||
         lineas.slice(1).join("\n").replace(/^[\n\r]+/, "")
       : actual;
 
-    const badge = esNoRealizado
+    const libre = rawLibre
+      .replace(/^(RESPONSABLE|APOYO)\s*-\s*/gim, "")
+      .replace(
+        new RegExp(`^${BASE_FRASE_SIN_FRONTERA}[^\\n]*(\\n+|$)`, "gim"),
+        ""
+      );
+
+    const fraseBase = esNoRealizado
       ? `${BASE_FRASE_SIN_FRONTERA} - NO REALIZADO`
-      : `${BASE_FRASE_SIN_FRONTERA} - ${activos
+      : activos.length > 0
+      ? `${BASE_FRASE_SIN_FRONTERA} - ${activos
           .map((d) =>
             d === "OTROS" && otroTxt
               ? `OTROS: ${otroTxt.toUpperCase()}`
               : d
           )
-          .join(" - ")}`;
+          .join(" - ")}`
+      : BASE_FRASE_SIN_FRONTERA;
+
+    const badge = rolParticipacion
+      ? `${rolParticipacion} - ${fraseBase}`
+      : fraseBase;
 
     return {
       noRealizadoActivo: esNoRealizado,
@@ -1021,19 +1040,20 @@ export default function RegistroOcurrencia() {
       textoLibre: libre,
       tituloBadgeSinFrontera: badge,
     };
-  }, [form.descripcion]);
+  }, [form.descripcion, rolParticipacion]);
 
   const construirDescripcionSinFrontera = useCallback(
     (
       nuevosDistritos: string[],
       textoLibreActual: string,
       otroPersonalizadoActual: string,
-      esNoRealizado: boolean
+      esNoRealizado: boolean,
+      rolActual: RolParticipacion = rolParticipacion
     ) => {
-      let nuevoTitulo = BASE_FRASE_SIN_FRONTERA;
+      let fraseBase = BASE_FRASE_SIN_FRONTERA;
 
       if (esNoRealizado) {
-        nuevoTitulo = `${BASE_FRASE_SIN_FRONTERA} - NO REALIZADO`;
+        fraseBase = `${BASE_FRASE_SIN_FRONTERA} - NO REALIZADO`;
       } else if (nuevosDistritos.length > 0) {
         const listaFormateada = nuevosDistritos.map((d) => {
           if (d === "OTROS" && otroPersonalizadoActual) {
@@ -1041,35 +1061,45 @@ export default function RegistroOcurrencia() {
           }
           return d;
         });
-        nuevoTitulo = `${BASE_FRASE_SIN_FRONTERA} - ${listaFormateada.join(
+        fraseBase = `${BASE_FRASE_SIN_FRONTERA} - ${listaFormateada.join(
           " - "
         )}`;
       }
 
+      const nuevoTitulo = rolActual
+        ? `${rolActual} - ${fraseBase}`
+        : fraseBase;
+
       const textoLimpioLibre = textoLibreActual
+        .replace(/^(RESPONSABLE|APOYO)\s*-\s*/gim, "")
+        .replace(
+          new RegExp(`^${BASE_FRASE_SIN_FRONTERA}[^\\n]*(\\n+|$)`, "gim"),
+          ""
+        )
         .replace(/^[\n\r]+/, "")
         .trimStart();
+
       const textoCapitalizado =
         textoLimpioLibre.length > 0
           ? textoLimpioLibre.charAt(0).toUpperCase() +
             textoLimpioLibre.slice(1)
           : "";
 
-      if (nuevosDistritos.length > 0 || esNoRealizado) {
+      if (nuevosDistritos.length > 0 || esNoRealizado || rolActual) {
         return textoCapitalizado.length > 0
           ? `${nuevoTitulo}\n\n${textoCapitalizado}`
           : `${nuevoTitulo}\n\n`;
       }
       return textoCapitalizado;
     },
-    []
+    [rolParticipacion]
   );
 
   return (
     <ThemedView
       style={[
         styles.main,
-        {  backgroundColor: "#f4f7f6" },
+        { backgroundColor: "#f4f7f6" },
       ]}
     >
       {Platform.OS === "web" && (
@@ -1725,6 +1755,111 @@ export default function RegistroOcurrencia() {
             <ThemedText style={styles.sectionTitle}>PASO 4: CIERRE</ThemedText>
 
             <View style={{ marginTop: 15, marginBottom: 10 }}>
+              {/* CONDICIÓN: RESPONSABLE O APOYO */}
+              <View style={{ marginBottom: 12 }}>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    marginVertical: 4,
+                  }}
+                >
+                  <Ionicons
+                    name="person-circle-outline"
+                    size={14}
+                    color={MJM_BLUE}
+                  />
+                  <ThemedText
+                    style={[
+                      styles.cascadaTitle,
+                      {
+                        fontSize: 10,
+                        color: MJM_BLUE,
+                        fontWeight: "bold",
+                        marginLeft: 0,
+                      },
+                    ]}
+                  >
+                    CONDICIÓN (RESPONSABLE O APOYO)
+                  </ThemedText>
+                </View>
+
+                <View style={{ flexDirection: "row", gap: 6 }}>
+                  {(["RESPONSABLE", "APOYO"] as const).map((rol) => {
+                    const estaActivoRol = rolParticipacion === rol;
+
+                    return (
+                      <Pressable
+                        key={rol}
+                        disabled={noRealizadoActivo}
+                        onPress={() => {
+                          if (noRealizadoActivo) return;
+                          const nuevoRol = estaActivoRol ? null : rol;
+                          setRolParticipacion(nuevoRol);
+
+                          const nuevoTextoFinal =
+                            construirDescripcionSinFrontera(
+                              distritosActivos,
+                              textoLibre,
+                              otroTextoPersonalizado,
+                              false,
+                              nuevoRol
+                            );
+                          setForm((prev) => ({
+                            ...prev,
+                            descripcion: nuevoTextoFinal,
+                          }));
+                        }}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          backgroundColor: noRealizadoActivo
+                            ? "#F1F5F9"
+                            : estaActivoRol
+                            ? MJM_BLUE
+                            : "#E3F2FD",
+                          paddingVertical: 5,
+                          paddingHorizontal: 8,
+                          borderRadius: 6,
+                          gap: 5,
+                          opacity: noRealizadoActivo ? 0.4 : 1,
+                        }}
+                      >
+                        <Ionicons
+                          name={
+                            estaActivoRol
+                              ? "checkbox-outline"
+                              : "square-outline"
+                          }
+                          size={12}
+                          color={
+                            noRealizadoActivo
+                              ? "#94A3B8"
+                              : estaActivoRol
+                              ? "#FFF"
+                              : MJM_BLUE
+                          }
+                        />
+                        <ThemedText
+                          style={{
+                            fontSize: 9,
+                            fontWeight: "bold",
+                            color: noRealizadoActivo
+                              ? "#94A3B8"
+                              : estaActivoRol
+                              ? "#FFF"
+                              : MJM_BLUE,
+                          }}
+                        >
+                          {rol}
+                        </ThemedText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
               <View
                 style={{
                   flexDirection: "row",
@@ -1786,7 +1921,8 @@ export default function RegistroOcurrencia() {
                               nuevosDistritos,
                               textoLibre,
                               otroActual,
-                              false
+                              false,
+                              rolParticipacion
                             );
                           setForm((prev) => ({
                             ...prev,
@@ -1841,6 +1977,9 @@ export default function RegistroOcurrencia() {
                   <Pressable
                     onPress={() => {
                       const nuevoEstadoNoRealizado = !noRealizadoActivo;
+                      if (nuevoEstadoNoRealizado) {
+                        setRolParticipacion(null);
+                      }
                       const nuevosDistritos = nuevoEstadoNoRealizado
                         ? []
                         : distritosActivos;
@@ -1848,7 +1987,8 @@ export default function RegistroOcurrencia() {
                         nuevosDistritos,
                         textoLibre,
                         otroTextoPersonalizado,
-                        nuevoEstadoNoRealizado
+                        nuevoEstadoNoRealizado,
+                        nuevoEstadoNoRealizado ? null : rolParticipacion
                       );
                       setForm((prev) => ({
                         ...prev,
@@ -1911,7 +2051,8 @@ export default function RegistroOcurrencia() {
                           distritosActivos,
                           textoLibre,
                           texto,
-                          false
+                          false,
+                          rolParticipacion
                         );
                         setForm((prev) => ({
                           ...prev,
@@ -1936,7 +2077,9 @@ export default function RegistroOcurrencia() {
                     getDynamicBorderStyle((form.descripcion || "").length >= 3),
                   ]}
                 >
-                  {(distritosActivos.length > 0 || noRealizadoActivo) && (
+                  {(distritosActivos.length > 0 ||
+                    noRealizadoActivo ||
+                    rolParticipacion) && (
                     <View
                       style={{
                         alignSelf: "flex-start",
@@ -1992,20 +2135,18 @@ export default function RegistroOcurrencia() {
                             textoIngresado.slice(1).toLowerCase()
                           : textoIngresado;
 
-                      if (distritosActivos.length > 0 || noRealizadoActivo) {
-                        setForm((prev) => ({
-                          ...prev,
-                          descripcion:
-                            textoFormateado.length > 0
-                              ? `${tituloBadgeSinFrontera}\n\n${textoFormateado}`
-                              : `${tituloBadgeSinFrontera}\n\n`,
-                        }));
-                      } else {
-                        setForm((prev) => ({
-                          ...prev,
-                          descripcion: textoFormateado,
-                        }));
-                      }
+                      const nuevoTextoFinal = construirDescripcionSinFrontera(
+                        distritosActivos,
+                        textoFormateado,
+                        otroTextoPersonalizado,
+                        noRealizadoActivo,
+                        rolParticipacion
+                      );
+
+                      setForm((prev) => ({
+                        ...prev,
+                        descripcion: nuevoTextoFinal,
+                      }));
                     }}
                   />
                 </View>
@@ -2456,7 +2597,7 @@ const styles = StyleSheet.create({
   unitCardRemove: {
     padding: 8,
   },
-     stepperContainer: {
+  stepperContainer: {
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
@@ -2590,14 +2731,14 @@ const styles = StyleSheet.create({
   },
   cascadaTitle: { fontSize: 11, fontWeight: "bold", color: MJM_BLUE },
   btnAddUnit: { backgroundColor: MJM_BLUE, padding: 10, borderRadius: 10 },
-mosaicoGrid: {
+  mosaicoGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-between",
     rowGap: 10,
     marginTop: 10,
   },
- mosaicoItem: {
+  mosaicoItem: {
     width: "48.2%",
     backgroundColor: "#fff",
     paddingVertical: 14,

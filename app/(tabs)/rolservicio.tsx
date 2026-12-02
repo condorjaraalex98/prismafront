@@ -22,7 +22,7 @@ import {
 } from "react-native";
 
 export const API_URL =
-  process.env.EXPO_PUBLIC_API_URL || "http://192.168.100.19:3000";
+  process.env.EXPO_PUBLIC_API_URL || "http://192.168.100.24:3000";
 const MJM_BLUE = "#024885";
 const ROJO_ALERTA = "#dc2626";
 const VERDE_USO = "#15803d";

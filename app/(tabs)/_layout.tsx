@@ -206,6 +206,10 @@ export default function TabLayout() {
           name="estadistcec"
           options={{ title: "EstadisticaCECOM" }}
         />
+ <Drawer.Screen
+          name="delito"
+          options={{ title: "Contrapat" }}
+        />
 
         <Drawer.Screen
           name="operativo"

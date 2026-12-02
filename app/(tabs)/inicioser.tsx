@@ -51,7 +51,7 @@ interface Unidad {
 }
 
 export const API_URL =
-  process.env.EXPO_PUBLIC_API_URL || "http://192.168.100.19:3000";
+  process.env.EXPO_PUBLIC_API_URL || "http://192.168.100.24:3000";
 
 type FotoEstado = {
   id: string;
@@ -1652,85 +1652,74 @@ const hayFotosSubiendo = fotos.some((f) => f.uploading);
                 >
                   HORA REGISTRO
                 </ThemedText>
-                <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
-                  {Platform.OS === "web" ? (
-                    <View
-                      style={{
-                        flex: 1,
-                        height: 45,
-                        borderWidth: 1,
-                        borderColor: "#ccc",
-                        borderRadius: 8,
-                        backgroundColor: "#F5F5F5",
-                        justifyContent: "center",
-                        paddingHorizontal: 12,
-                      }}
-                    >
-                      <ThemedText style={{ fontSize: 16, color: "#333333" }}>
-                        {form.hora_alerta || "--:--"}
-                      </ThemedText>
-                    </View>
-                  ) : (
-                    <Pressable
-                      onPress={() => {
-                        const currentTime = form.hora_alerta;
-                        const date = new Date();
-                        if (currentTime && currentTime !== "00:00") {
-                          const [hours, minutes] = currentTime.split(":");
-                          date.setHours(
-                            parseInt(hours, 10),
-                            parseInt(minutes, 10)
-                          );
-                        }
-                        setTempDate(date);
-                        setShowPicker(true);
-                      }}
-                      style={[
-                        styles.pickerPressable,
-                        { flex: 1, backgroundColor: "#FFF", height: 45 },
-                      ]}
-                    >
-                      <Ionicons
-                        name="time-outline"
-                        size={20}
-                        color={MJM_BLUE}
-                      />
-                      <ThemedText
-                        style={{
-                          color: form.hora_alerta ? "#000" : "#888",
-                          marginLeft: 10,
-                          flex: 1,
-                        }}
-                      >
-                        {formatearHora24h(form.hora_alerta) || "00:00"}
-                      </ThemedText>
-                      <Ionicons name="chevron-down" size={18} color="#ccc" />
-                    </Pressable>
-                  )}
+               <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+  {Platform.OS === "web" ? (
+    <View
+      style={{
+        flex: 1,
+        height: 45,
+        borderWidth: 1,
+        borderColor: "#ccc",
+        borderRadius: 8,
+        backgroundColor: "#F5F5F5",
+        justifyContent: "center",
+        paddingHorizontal: 12,
+      }}
+    >
+      <ThemedText style={{ fontSize: 16, color: "#333333" }}>
+        {form.hora_alerta || "--:--"}
+      </ThemedText>
+    </View>
+  ) : (
+    <Pressable
+      disabled={true}
+      style={[
+        styles.pickerPressable,
+        {
+          flex: 1,
+          backgroundColor: "#F5F5F5",
+          borderColor: "#ccc",
+          height: 45,
+        },
+      ]}
+    >
+      <Ionicons name="time-outline" size={20} color="#888" />
+      <ThemedText
+        style={{
+          color: "#333333",
+          marginLeft: 10,
+          flex: 1,
+        }}
+      >
+        {formatearHora24h(form.hora_alerta) || "00:00"}
+      </ThemedText>
+      <Ionicons name="lock-closed-outline" size={16} color="#999" />
+    </Pressable>
+  )}
 
-                  <Pressable
-                    style={[
-                      styles.btnTime,
-                      {
-                        paddingHorizontal: 15,
-                        height: 45,
-                        justifyContent: "center",
-                      },
-                    ]}
-                    onPress={() => {
-                      const now = new Date();
-                      const timeString = now.toTimeString().slice(0, 5);
-                      setForm((prev: any) => ({
-                        ...prev,
-                        hora_alerta: timeString,
-                        hora_llegada: timeString,
-                        hora_repliegue: timeString,
-                      }));
-                    }}
-                  >
-                    <Ionicons name="flash" size={20} color="white" />
-                  </Pressable>
-                </View>
+  <Pressable
+    style={[
+      styles.btnTime,
+      {
+        paddingHorizontal: 15,
+        height: 45,
+        justifyContent: "center",
+      },
+    ]}
+    onPress={() => {
+      const now = new Date();
+      const timeString = now.toTimeString().slice(0, 5);
+      setForm((prev: any) => ({
+        ...prev,
+        hora_alerta: timeString,
+        hora_llegada: timeString,
+        hora_repliegue: timeString,
+      }));
+    }}
+  >
+    <Ionicons name="flash" size={20} color="white" />
+  </Pressable>
+</View>
               </View>
             </View>
           </View>

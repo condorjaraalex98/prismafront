@@ -9,7 +9,7 @@ import React, {
 import { Dropdown } from "react-native-element-dropdown";
 
 export const API_URL =
-  process.env.EXPO_PUBLIC_API_URL || "http://192.168.100.19:3000";
+  process.env.EXPO_PUBLIC_API_URL || "http://192.168.100.24:3000";
 const MJM_BLUE = "#024885";
 
 interface CatalogoItem {
@@ -60,6 +60,7 @@ export interface Ocurrencia {
   hora_llegada?: string;
   hora_repliegue?: string;
   ocurrencia_descripcion?: string;
+  subtipo_patrimonio?: string | null;
   nombre_lugar?: string;
   unidad_encargada?: string;
   referencia?: string;
@@ -140,6 +141,17 @@ const listaPatrimonio = [
 ];
 
 const listaEstadosDisponibles = ["PENDIENTE", "VERIFICADO", "SIPCOP", "ANULADO"];
+
+const listaSubtiposPatrimonio = [
+  "Autopartes / Vehículo",
+  "Celular",
+  "Hurto en Comercio / Tendero",
+  "Bicicleta / Vehículo menor",
+  "Pertenencias / Laptop",
+  "Domicilio / Infraestructura",
+  "Estafa / Extorsión",
+  "Otro hecho patrimonial",
+];
 
 const normalizeText = (text: string): string =>
   (text || "")
@@ -246,6 +258,7 @@ export default function ReportesWebScreen() {
   const [patrimonioFiltro, setPatrimonioFiltro] = useState("");
   const [arrestoFiltro, setArrestoFiltro] = useState("");
   const [soloRoboHurto, setSoloRoboHurto] = useState(false);
+  const [subtipoPatrimonioFiltro, setSubtipoPatrimonioFiltro] = useState("");
 
   const [listaMedios, setListaMedios] = useState<CatalogoItem[]>([]);
   const [listaUbisipcop, setListaUbisipcop] = useState<CatalogoItem[]>([]);
@@ -266,6 +279,7 @@ export default function ReportesWebScreen() {
     patrimonio: "",
     arresto: "",
     roboHurto: false,
+    subtipo: "",
     modalidades: [] as string[],
     estados: [] as string[],
   });
@@ -411,7 +425,12 @@ export default function ReportesWebScreen() {
         url += `&patrimonio=${encodeURIComponent(filtrosAplicados.patrimonio)}`;
       if (filtrosAplicados.arresto)
         url += `&arresto=${encodeURIComponent(filtrosAplicados.arresto)}`;
-      if (filtrosAplicados.roboHurto) url += `&delito=robo_hurto`;
+      if (filtrosAplicados.roboHurto) {
+        url += `&delito=robo_hurto`;
+        if (filtrosAplicados.subtipo) {
+          url += `&subtipo=${encodeURIComponent(filtrosAplicados.subtipo)}`;
+        }
+      }
 
       if (filtrosAplicados.modalidades.length > 0) {
         url += `&modalidades=${encodeURIComponent(filtrosAplicados.modalidades.join(","))}`;
@@ -643,6 +662,7 @@ export default function ReportesWebScreen() {
       patrimonio: patrimonioFiltro.trim(),
       arresto: arrestoFiltro.trim(),
       roboHurto: soloRoboHurto,
+      subtipo: soloRoboHurto ? subtipoPatrimonioFiltro.trim() : "",
       modalidades: [...modalidadesSeleccionadas],
       estados: [...estadosSeleccionados],
     });
@@ -656,6 +676,7 @@ export default function ReportesWebScreen() {
     setPatrimonioFiltro("");
     setArrestoFiltro("");
     setSoloRoboHurto(false);
+    setSubtipoPatrimonioFiltro("");
     setModalidadesSeleccionadas([]);
     setEstadosSeleccionados([]);
     setDropdownModalidadesOpen(false);
@@ -670,6 +691,7 @@ export default function ReportesWebScreen() {
       patrimonio: "",
       arresto: "",
       roboHurto: false,
+      subtipo: "",
       modalidades: [],
       estados: [],
     });
@@ -682,6 +704,7 @@ export default function ReportesWebScreen() {
     if (patrimonioFiltro) count++;
     if (arrestoFiltro) count++;
     if (soloRoboHurto) count++;
+    if (soloRoboHurto && subtipoPatrimonioFiltro) count++;
     if (modalidadesSeleccionadas.length > 0)
       count += modalidadesSeleccionadas.length;
     if (estadosSeleccionados.length > 0) count += estadosSeleccionados.length;
@@ -694,6 +717,7 @@ export default function ReportesWebScreen() {
     patrimonioFiltro,
     arrestoFiltro,
     soloRoboHurto,
+    subtipoPatrimonioFiltro,
     modalidadesSeleccionadas,
     estadosSeleccionados,
   ]);
@@ -829,11 +853,38 @@ export default function ReportesWebScreen() {
                 type="checkbox"
                 checked={soloRoboHurto}
                 disabled={!tieneFechasSeleccionadas}
-                onChange={(e) => setSoloRoboHurto(e.target.checked)}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setSoloRoboHurto(checked);
+                  if (!checked) setSubtipoPatrimonioFiltro("");
+                }}
               />
               Robo / Hurto
             </label>
           </div>
+
+          {soloRoboHurto && (
+            <div>
+              <label style={styles.filterLabel}>SUBTIPO PATRIMONIO:</label>
+              <select
+                value={subtipoPatrimonioFiltro}
+                onChange={(e) => setSubtipoPatrimonioFiltro(e.target.value)}
+                disabled={!tieneFechasSeleccionadas}
+                style={{
+                  ...styles.selectRows,
+                  opacity: tieneFechasSeleccionadas ? 1 : 0.5,
+                  cursor: tieneFechasSeleccionadas ? "pointer" : "not-allowed",
+                }}
+              >
+                <option value="">TODOS LOS SUBTIPOS</option>
+                {listaSubtiposPatrimonio.map((sub) => (
+                  <option key={sub} value={sub}>
+                    {sub}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* DESPLEGABLE MODALIDADES */}
           <div
@@ -1257,7 +1308,7 @@ export default function ReportesWebScreen() {
                         </div>
                       </td>
 
-                      {/* Modalidad */}
+                      {/* Modalidad + Subtipo Patrimonio */}
                       <td
                         style={{
                           ...styles.td,
@@ -1265,25 +1316,51 @@ export default function ReportesWebScreen() {
                           verticalAlign: "middle",
                         }}
                       >
-                        <span
+                        <div
                           style={{
-                            ...styles.badge,
-                            backgroundColor: "#f1f5f9",
-                            color: "#475569",
-                            fontWeight: "700",
-                            display: "-webkit-box",
-                            WebkitLineClamp: "3",
-                            WebkitBoxOrient: "vertical",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "normal",
-                            wordBreak: "break-word",
-                            fontSize: "11px",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "4px",
+                            alignItems: "flex-start",
                           }}
-                          title={item.modalidad_nombre}
                         >
-                          {item.modalidad_nombre || "---"}
-                        </span>
+                          <span
+                            style={{
+                              ...styles.badge,
+                              backgroundColor: "#f1f5f9",
+                              color: "#475569",
+                              fontWeight: "700",
+                              display: "-webkit-box",
+                              WebkitLineClamp: "3",
+                              WebkitBoxOrient: "vertical",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "normal",
+                              wordBreak: "break-word",
+                              fontSize: "11px",
+                              marginTop: 0,
+                            }}
+                            title={item.modalidad_nombre}
+                          >
+                            {item.modalidad_nombre || "---"}
+                          </span>
+
+                          {item.subtipo_patrimonio && (
+                            <span
+                              style={{
+                                ...styles.badge,
+                                backgroundColor: "#e0f2fe",
+                                color: "#0369a1",
+                                fontWeight: "700",
+                                fontSize: "10px",
+                                marginTop: 0,
+                              }}
+                              title={`Subtipo patrimonio: ${item.subtipo_patrimonio}`}
+                            >
+                              {item.subtipo_patrimonio}
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       {/* Fecha Evento */}
@@ -1595,6 +1672,18 @@ export default function ReportesWebScreen() {
                     {formatearFechaDDMMYYYY(filtrosAplicados.fechaEventoFin)})
                   </span>
                 )}
+              {filtrosAplicados.roboHurto && filtrosAplicados.subtipo && (
+                <span
+                  style={{
+                    fontSize: "11px",
+                    color: "#0369a1",
+                    fontWeight: 600,
+                    marginLeft: "6px",
+                  }}
+                >
+                  [Subtipo: {filtrosAplicados.subtipo}]
+                </span>
+              )}
             </span>
 
             <div
@@ -1722,6 +1811,14 @@ export default function ReportesWebScreen() {
                       {detalleSeleccionado.modalidad_nombre || "---"}
                     </span>
                   </strong>
+                  {detalleSeleccionado.subtipo_patrimonio && (
+                    <div style={styles.infoRowGrid}>
+                      <span style={styles.infoLabel}>Subtipo Patr.:</span>
+                      <span style={{ ...styles.infoValue, fontWeight: 700, color: "#0369a1" }}>
+                        {detalleSeleccionado.subtipo_patrimonio}
+                      </span>
+                    </div>
+                  )}
                   <div style={styles.infoRowGrid}>
                     <span style={styles.infoLabel}>DNI Personal:</span>
                     <span style={styles.infoValue}>

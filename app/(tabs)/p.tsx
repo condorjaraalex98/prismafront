@@ -1,33 +1,58 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-
-import { comprimirImagen } from "@/utils/compressImage";
-import { subirFotoAlServidor } from "@/utils/subirFotoServidor";
-import { useAuth } from "../../context/userContext";
-
-import RegistroBoton from "./modalboton";
-import RegistroSerFi from "./modalfincecom";
-import RegistroSerIn from "./modaliniciocecom";
-import RegistroOperador from "./modaloper";
-import RegistroRedes from "./modalredes";
-import RegistroOcurrenciat from "./modaltele";
-import RegistroOcurrencia from "./modalvvcam";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Dropdown } from "react-native-element-dropdown";
 
 export const API_URL =
-  process.env.EXPO_PUBLIC_API_URL || "http://192.168.100.19:3000";
+  process.env.EXPO_PUBLIC_API_URL || "http://192.168.100.24:3000";
 const MJM_BLUE = "#024885";
-const R2_DOMAIN_DEFAULT = "pub-bce5ad6110584baca6912e8944cd2051.r2.dev";
 
-interface Ocurrencia {
+interface CatalogoItem {
+  value: number | string;
+  label: string;
+}
+
+interface CamposIpcopResponse {
+  medios: CatalogoItem[];
+  lugares: CatalogoItem[];
+  consecuencias: CatalogoItem[];
+  resultados: CatalogoItem[];
+  relaciones: CatalogoItem[];
+  registro?: any;
+}
+
+export interface AgresorDetalle {
+  id_detalle_agresor?: number | string;
+  nombre_agresor?: string;
+  placa_agresor?: string;
+  edad?: number | string;
+}
+
+export interface VictimaDetalle {
+  id_detalle_victima?: number | string;
+  nombre_victima?: string;
+  placa_victima?: string;
+  edad?: number | string;
+  id_relacion_v?: number | string;
+}
+
+export interface Ocurrencia {
   id_ocurrencia: number | string;
-  id_modalidad?: number | string;
-  id_ocurrencia_modalidad?: number | string;
-  codigo_modalidad?: number | string;
   fecha_reporte: string;
+  turnr: string;
+  nombre_victima?: string;
+  vehiculo_tipo: string;
+  vehiculo_placa: string;
+  coordenada?: number | string;
+  id_modalidad?: number | string;
   distancia_metros?: number;
   placa_con_tipo?: string;
   tipo_asignacion?: string;
-  camaras_json?: string | string[];
   codigo_seguimiento?: string;
   origen_descripcion?: string;
   fecha_evento: string;
@@ -40,191 +65,220 @@ interface Ocurrencia {
   referencia?: string;
   persona_nombre_completo: string;
   persona_dni: string;
-  vehiculos_json?: string | string[];
-  vehiculos?: string[];
   numero_telefono: number;
-  id_usuario: string;
+  foto_1: string;
+  foto_2: string;
+  foto_3: string;
+  foto_4: string;
+  estado_involucrados: string;
+  pnp_datos: string;
+  cat_generica_nombre: string;
+  cat_especifica_nombre: string;
   nombre_informante: string;
   modalidad_nombre: string;
-  turno: string;
   via_nombre?: string;
-  camaras?: string[];
-  entidades?: Array<string | { nombre_entidad?: string; label?: string }>;
-  entidades_json?: string | Array<string | { nombre_entidad?: string; label?: string }>;
-  fotos_json?: string | string[];
-  lista_fotos?: string[];
-  fotos?: string[];
   cuadra?: string | number;
   tipo_patrullaje_nombre?: string;
   mod_patrullaje_nombre?: string;
+  victimas_edades: string;
+  victimas_placas: string;
+  victimas_relacion: string;
+  agresores_nombres: string;
+  agresores_edades: string;
+  agresores_placas: string;
   value?: number;
   label?: string;
   total_fotos?: number;
   foto_principal?: string;
+  consecuencia_des?: string;
+  medio_des?: string;
+  id_lugarsip?: number | string;
+  lugar_des?: string;
+  codmod?: string;
+  resultado_des?: string;
   pnp_nombre_completo?: string;
   descripcion?: string;
+  victimas_nombres?: string;
+  placa_victima?: string;
+  edad_victima?: number | string;
+  relacion_victima?: string;
+  tipo_servicio_global: string;
+  edad_agresor?: number | string;
+  nombre_agresor?: string;
+  placa_agresor?: string;
+  edad?: number | string;
+  agresores?: AgresorDetalle[];
+  victimas?: VictimaDetalle[];
+  id_medio?: number | string;
+  id_consecuencia?: number | string;
+  id_resultado?: number | string;
+  id_relacion_v?: number | string;
+  estado?: string;
+  patrimonio_real?: string;
+  arresto_ciudadano?: string;
+  medios?: any;
+  consecuencia_nombre?: string;
+  resultado_nombre?: string;
+  relacion_nombre?: string;
 }
 
-const getHoyLocal = (): string => {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-};
+const listaEstados = [
+  { id: 1, nombre: "PENDIENTE" },
+  { id: 2, nombre: "VERIFICADO" },
+  { id: 3, nombre: "SIPCOP" },
+  { id: 4, nombre: "ANULADO" },
+];
 
-const esModalidad139Bloqueada = (reg?: Partial<Ocurrencia> | null): boolean => {
-  if (!reg) return false;
-  const idMod = Number(reg.id_modalidad ?? reg.id_ocurrencia_modalidad ?? 0);
-  const codMod = String(reg.codigo_modalidad ?? "").trim();
-  if (idMod === 139 || codMod === "139") return true;
+const listaArrestos = [
+  { id: 1, nombre: "SI" },
+  { id: 2, nombre: "NO" },
+];
 
-  const nombre = String(reg.modalidad_nombre ?? "").toUpperCase();
-  return /\b139\b/.test(nombre) || nombre.includes("INICIO DE SERVICIO");
-};
+const listaPatrimonio = [
+  { id: 1, nombre: "SI" },
+  { id: 2, nombre: "NO" },
+];
 
-const obtenerUrlFoto = (foto: any): string => {
-  if (!foto) return "";
-  let ruta =
-    typeof foto === "string"
-      ? foto
-      : foto?.url_imagen || foto?.url || foto?.path || "";
-  if (!ruta) return "";
+const listaEstadosDisponibles = ["PENDIENTE", "VERIFICADO", "SIPCOP", "ANULADO"];
 
-  ruta = String(ruta).replace(/[\[\]'"]+/g, "").trim();
-  const firstIndex = ruta.indexOf(R2_DOMAIN_DEFAULT);
-  if (firstIndex !== -1) {
-    const protocolIndex = ruta.lastIndexOf("http", firstIndex);
-    const startIndex = protocolIndex !== -1 ? protocolIndex : firstIndex;
-    const cleanSub = ruta.slice(startIndex);
-    const matchExt = cleanSub.match(
-      /^(https?:\/\/[^\s\)]+?\.(jpg|jpeg|png|webp|gif))/i
+const normalizeText = (text: string): string =>
+  (text || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+const parseFechaPeru = (fechaStr?: string | null): Date | null => {
+  if (!fechaStr) return null;
+  const s = String(fechaStr).trim();
+
+  const matchDMY = s.match(
+    /^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?/
+  );
+  if (matchDMY) {
+    const [, dd, mm, yyyy, hh = "12", mi = "00", ss = "00"] = matchDMY;
+    const d = new Date(
+      Number(yyyy),
+      Number(mm) - 1,
+      Number(dd),
+      Number(hh),
+      Number(mi),
+      Number(ss)
     );
-    if (matchExt && matchExt[1]) {
-      ruta = matchExt[1];
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  const matchYMD = s.match(
+    /^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2}))?)?/
+  );
+  if (matchYMD) {
+    const [, yyyy, mm, dd, hh = "12", mi = "00", ss = "00"] = matchYMD;
+    const d = new Date(
+      Number(yyyy),
+      Number(mm) - 1,
+      Number(dd),
+      Number(hh),
+      Number(mi),
+      Number(ss)
+    );
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  const fallback = new Date(s);
+  return Number.isNaN(fallback.getTime()) ? null : fallback;
+};
+
+const esUrlSegura = (url?: string | null): boolean =>
+  typeof url === "string" && /^https?:\/\//i.test(url.trim());
+
+const extraerFotos = (item: any): string[] => {
+  if (!item) return [];
+  let fotosArray: any[] = [];
+  try {
+    const fotosVal = item.fotos_json;
+    if (fotosVal) {
+      fotosArray = typeof fotosVal === "string" ? JSON.parse(fotosVal) : fotosVal;
+    } else if (Array.isArray(item.lista_fotos)) {
+      fotosArray = item.lista_fotos;
+    } else if (Array.isArray(item.fotos)) {
+      fotosArray = item.fotos;
     } else {
-      const secondIndex = cleanSub.indexOf(
-        R2_DOMAIN_DEFAULT,
-        R2_DOMAIN_DEFAULT.length
-      );
-      ruta = secondIndex !== -1 ? cleanSub.slice(0, secondIndex) : cleanSub;
+      fotosArray = [item.foto_1, item.foto_2, item.foto_3, item.foto_4].filter(Boolean);
     }
+  } catch {
+    fotosArray = [item.foto_1, item.foto_2, item.foto_3, item.foto_4].filter(Boolean);
   }
 
-  if (
-    ruta.startsWith("http://") ||
-    ruta.startsWith("https://") ||
-    ruta.startsWith("data:image")
-  ) {
-    return ruta;
-  }
-
-  return `${API_URL.replace(/\/+$/, "")}${ruta.startsWith("/") ? "" : "/"}${ruta}`;
-};
-
-const formatearFechaConDia = (fechaStr: string): string => {
-  if (!fechaStr) return "S/F";
-  const soloFecha = String(fechaStr).split("T")[0].split(" ")[0];
-  const fechaLimpia = soloFecha.replace(/-/g, "/");
-  const fechaObjReal = new Date(fechaLimpia);
-  if (Number.isNaN(fechaObjReal.getTime())) return fechaStr;
-
-  const diaSemana = fechaObjReal
-    .toLocaleDateString("es-PE", { weekday: "short" })
-    .replace(".", "")
-    .toLowerCase();
-  const fechaNumerica = fechaObjReal.toLocaleDateString("es-PE");
-  return `${diaSemana} ${fechaNumerica}`;
-};
-
-const formatearFechaRegistro = (fechaReporte?: string, fallbackEvento?: string): string => {
-  if (!fechaReporte) return fallbackEvento || "S/F";
-  const isoCompat = String(fechaReporte).trim().replace(" ", "T");
-  const fechaObj = new Date(isoCompat);
-  if (Number.isNaN(fechaObj.getTime())) return fechaReporte;
-
-  const diaSemana = fechaObj
-    .toLocaleDateString("es-PE", { weekday: "short" })
-    .replace(".", "")
-    .toLowerCase();
-  const fechaNumerica = fechaObj.toLocaleDateString("es-PE");
-  const hora = fechaObj.toLocaleTimeString("es-PE", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-  return `${diaSemana} ${fechaNumerica} - ${hora}`;
+  return (Array.isArray(fotosArray) ? fotosArray : [])
+    .map((f) => (typeof f === "string" ? f : f?.url_imagen || f?.url || ""))
+    .filter((u) => esUrlSegura(u));
 };
 
 export default function ReportesWebScreen() {
-  const { userData } = useAuth();
-  const userIdStable = userData?.id || null;
-  const obtenerEstiloTurno = (turno: string | undefined | null) => {
-    const t = turno?.trim().toLowerCase();
-
-    switch (t) {
-      case "m":
-        return {
-          backgroundColor: "#f0f9ff",
-          color: "#0f172a",
-        };
-      case "t":
-        return {
-          backgroundColor: "#fffbeb",
-          color: "#0f172a",
-        };
-      case "n":
-        return {
-          backgroundColor: "#eef2ff",
-          color: "#0f172a",
-        };
-      default:
-        return {
-          backgroundColor: "#f8fafc",
-          borderLeftColor: "#cbd5e1",
-          color: "#64748b",
-        };
-    }
-  };
-  const [loading, setLoading] = useState(false);
-  const [guardandoEdicion, setGuardandoEdicion] = useState(false);
-  const [subiendoFotoEdicion, setSubiendoFotoEdicion] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [isFinished, setIsFinished] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadStatus, setUploadStatus] = useState("Actualizando...");
-  const [isFinished, setIsFinished] = useState(false);
-
-  const [totalMisRegistros, setTotalMisRegistros] = useState(0);
-  const [totalSinRestriccionBD, setTotalSinRestriccionBD] = useState(0);
-  const [listaUbicaciones, setListaUbicaciones] = useState<
-    { value: any; label: string }[]
-  >([]);
-
-  const [registroEditar, setRegistroEditar] = useState<Ocurrencia | null>(null);
-  const [reportesCompletos, setReportesCompletos] = useState<Ocurrencia[]>([]);
-
-  const [filtroPropietario, setFiltroPropietario] = useState<"TODOS" | "MIOS">(
-    "TODOS"
-  );
-  const [reporteServicioActivo, setReporteServicioActivo] = useState(false);
-
+  const [loading, setLoading] = useState(false);
+  const [reportesCompletos, setReportesCompletos] = useState<any[]>([]);
+  const [conteosPorEstado, setConteosPorEstado] = useState<Record<string, number>>({});
+  const [esBusqueda12Horas, setEsBusqueda12Horas] = useState(true);
+  const [modalConfirmacionOpen, setModalConfirmacionOpen] = useState(false);
   const [paginaActual, setPaginaActual] = useState(1);
-  const [registrosPorPagina, setRegistrosPorPagina] = useState(10);
+  const [registrosPorPagina, setRegistrosPorPagina] = useState(25);
   const [totalRegistrosBD, setTotalRegistrosBD] = useState(0);
 
-  const [modalInsertOpen, setModalInsertOpen] = useState<string | null>(null);
-  const [detalleSeleccionado, setDetalleSeleccionado] =
-    useState<Ocurrencia | null>(null);
-  const [modalConfirmacionOpen, setModalConfirmacionOpen] = useState(false);
-  const [mostrarDesplegable, setMostrarDesplegable] = useState(false);
-  const [filtroTexto, setFiltroTexto] = useState("");
+  const hoy = new Date();
+  const fechaHoy = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-${String(
+    hoy.getDate()
+  ).padStart(2, "0")}`;
+
+  // Modales
+  const [detalleSeleccionado, setDetalleSeleccionado] = useState<any | null>(null);
+  const [registroEditar, setRegistroEditar] = useState<any | null>(null);
+  const [listaUbicaciones, setListaUbicaciones] = useState<CatalogoItem[]>([]);
+  const [listaModalidadesDisponibles, setListaModalidadesDisponibles] = useState<string[]>([]);
+
+  // Estados del formulario de filtros
+  const [fechaReporteInicio, setFechaReporteInicio] = useState("");
+  const [fechaReporteFin, setFechaReporteFin] = useState("");
+  const [fechaEventoInicio, setFechaEventoInicio] = useState("");
+  const [fechaEventoFin, setFechaEventoFin] = useState("");
+  const [patrimonioFiltro, setPatrimonioFiltro] = useState("");
+  const [arrestoFiltro, setArrestoFiltro] = useState("");
+  const [soloRoboHurto, setSoloRoboHurto] = useState(false);
+
+  const [listaMedios, setListaMedios] = useState<CatalogoItem[]>([]);
+  const [listaUbisipcop, setListaUbisipcop] = useState<CatalogoItem[]>([]);
+  const [listaConsecuencias, setListaConsecuencias] = useState<CatalogoItem[]>([]);
+  const [listaResultados, setListaResultados] = useState<CatalogoItem[]>([]);
+  const [listaRelaciones, setListaRelaciones] = useState<CatalogoItem[]>([]);
+
+  const [modalidadesSeleccionadas, setModalidadesSeleccionadas] = useState<string[]>([]);
+  const [estadosSeleccionados, setEstadosSeleccionados] = useState<string[]>([]);
+  const [dropdownModalidadesOpen, setDropdownModalidadesOpen] = useState(false);
+  const [dropdownEstadosOpen, setDropdownEstadosOpen] = useState(false);
+
+  const [filtrosAplicados, setFiltrosAplicados] = useState({
+    fechaReporteInicio: "",
+    fechaReporteFin: "",
+    fechaEventoInicio: "",
+    fechaEventoFin: "",
+    patrimonio: "",
+    arresto: "",
+    roboHurto: false,
+    modalidades: [] as string[],
+    estados: [] as string[],
+  });
 
   const isMountedRef = useRef(true);
-  const fetchAbortRef = useRef<AbortController | null>(null);
-  const lugaresCargadosRef = useRef(false);
+  const savingRef = useRef(false);
+  const listAbortRef = useRef<AbortController | null>(null);
+  const camposAbortRef = useRef<AbortController | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const camposCargadosRef = useRef(false);
 
-  const limpiarTimersEdicion = useCallback(() => {
+  const limpiarTimers = useCallback(() => {
     if (intervalRef.current) {
       clearInterval(intervalRef.current);
       intervalRef.current = null;
@@ -239,547 +293,724 @@ export default function ReportesWebScreen() {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
-      fetchAbortRef.current?.abort();
-      limpiarTimersEdicion();
+      limpiarTimers();
+      listAbortRef.current?.abort();
+      camposAbortRef.current?.abort();
     };
-  }, [limpiarTimersEdicion]);
+  }, [limpiarTimers]);
 
-  const fetchLugares = useCallback(async (tipoLugarId: string) => {
-    if (lugaresCargadosRef.current) return;
+  // Una sola carga de modalidades para filtros y dropdown de edición
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+
+    fetch(`${API_URL}/catalogos/modalidad`, { signal: controller.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((data) => {
+        if (!isMountedRef.current) return;
+        const lista = Array.isArray(data) ? data : data?.data || [];
+        const items: CatalogoItem[] = lista.map((m: any) => ({
+          value: m.value ?? m.id,
+          label: String(m.label ?? m.nombre ?? ""),
+        }));
+        setListaUbicaciones(items);
+        setListaModalidadesDisponibles(
+          items.map((m) => m.label).filter(Boolean)
+        );
+      })
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          console.error("Error al cargar modalidades:", err);
+        }
+      })
+      .finally(() => clearTimeout(timer));
+
+    return () => controller.abort();
+  }, []);
+
+  const fetchCamposIpcop = useCallback(async (idOcurrencia?: string) => {
+    camposAbortRef.current?.abort();
+    const controller = new AbortController();
+    camposAbortRef.current = controller;
+    const timer = setTimeout(() => controller.abort(), 15000);
+
     try {
-      const queryTipo =
-        tipoLugarId && tipoLugarId !== "default" ? tipoLugarId : "4";
-      const response = await fetch(
-        `${API_URL}/catalogos/lugares?tipo=${queryTipo}`
-      );
-      if (!response.ok) throw new Error("Error al obtener lugares");
-      const data = await response.json();
-      const lista = Array.isArray(data) ? data : data.data || [];
+      const url = idOcurrencia
+        ? `${API_URL}/catalogos/camposipcop?id=${encodeURIComponent(idOcurrencia)}`
+        : `${API_URL}/catalogos/camposipcop`;
 
-      const opcionesUbicaciones = lista.map((item: any) => ({
-        value: item.id || item.id_lugar || item.value,
-        label:
-          item.nombre ||
-          item.descripcion ||
-          item.direccion ||
-          item.label ||
-          `Lugar #${item.id}`,
-      }));
+      const response = await fetch(url, { signal: controller.signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data: CamposIpcopResponse = await response.json();
 
       if (!isMountedRef.current) return;
-      lugaresCargadosRef.current = true;
-      setListaUbicaciones(opcionesUbicaciones);
-    } catch (error) {
-      console.error("Error al cargar lugares:", error);
+
+      if (!camposCargadosRef.current || (data.medios?.length ?? 0) > 0) {
+        camposCargadosRef.current = true;
+        setListaMedios(data.medios || []);
+        setListaUbisipcop(data.lugares || []);
+        setListaConsecuencias(data.consecuencias || []);
+        setListaResultados(data.resultados || []);
+        setListaRelaciones(data.relaciones || []);
+      }
+
+      if (idOcurrencia && data.registro) {
+        const reg = data.registro;
+        setRegistroEditar((prev: any) => {
+          if (!prev) return prev;
+          const fusionado = {
+            ...prev,
+            ...reg,
+            id_resultado: prev.id_resultado ?? reg.id_resultado_real ?? null,
+            id_consecuencia: prev.id_consecuencia ?? reg.id_consecuencia_real ?? null,
+            id_lugarsip: prev.id_lugarsip ?? reg.id_lugar_real ?? null,
+            id_medio: prev.id_medio ?? reg.id_medio_real ?? null,
+          };
+          const tieneInv =
+            (fusionado.victimas?.length || 0) > 0 ||
+            (fusionado.agresores?.length || 0) > 0;
+          return {
+            ...fusionado,
+            identificado:
+              fusionado.identificado ||
+              (tieneInv ? "IDENTIFICADO" : "NO_IDENTIFICADO"),
+          };
+        });
+      }
+    } catch (error: any) {
+      if (error?.name !== "AbortError") {
+        console.error("Error al cargar los campos SIPCOP:", error);
+      }
+    } finally {
+      clearTimeout(timer);
     }
   }, []);
 
-  const fetchContadores = useCallback(async () => {
+  const fetchOcurrencias = useCallback(async () => {
+    listAbortRef.current?.abort();
+    const controller = new AbortController();
+    listAbortRef.current = controller;
+    const timer = setTimeout(() => controller.abort(), 20000);
+
+    setLoading(true);
     try {
-      const promesas: Promise<Response>[] = [
-        fetch(`${API_URL}/ocurrencias/listar/tablasipcop-rango12h?limit=1`),
-      ];
-      if (userIdStable) {
-        promesas.push(
-          fetch(
-            `${API_URL}/ocurrencias/listar/tablasipcop-rango12h?limit=1&id_usuario=${encodeURIComponent(
-              userIdStable
-            )}`
-          )
-        );
+      let url = `${API_URL}/ocurrencias/listar/tablasipcop-avanzado?page=${paginaActual}&limit=${registrosPorPagina}`;
+
+      if (filtrosAplicados.fechaReporteInicio)
+        url += `&fecha_reporte_inicio=${encodeURIComponent(filtrosAplicados.fechaReporteInicio)}`;
+      if (filtrosAplicados.fechaReporteFin)
+        url += `&fecha_reporte_fin=${encodeURIComponent(filtrosAplicados.fechaReporteFin)}`;
+      if (filtrosAplicados.fechaEventoInicio)
+        url += `&fecha_evento_inicio=${encodeURIComponent(filtrosAplicados.fechaEventoInicio)}`;
+      if (filtrosAplicados.fechaEventoFin)
+        url += `&fecha_evento_fin=${encodeURIComponent(filtrosAplicados.fechaEventoFin)}`;
+      if (filtrosAplicados.patrimonio)
+        url += `&patrimonio=${encodeURIComponent(filtrosAplicados.patrimonio)}`;
+      if (filtrosAplicados.arresto)
+        url += `&arresto=${encodeURIComponent(filtrosAplicados.arresto)}`;
+      if (filtrosAplicados.roboHurto) url += `&delito=robo_hurto`;
+
+      if (filtrosAplicados.modalidades.length > 0) {
+        url += `&modalidades=${encodeURIComponent(filtrosAplicados.modalidades.join(","))}`;
+      }
+      if (filtrosAplicados.estados.length > 0) {
+        url += `&estados=${encodeURIComponent(filtrosAplicados.estados.join(","))}`;
       }
 
-      const [resTotal, resMios] = await Promise.all(promesas);
-      const jsonTotal = await resTotal.json();
-      const jsonMios = resMios ? await resMios.json() : null;
+      const response = await fetch(url, { signal: controller.signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const json = await response.json();
 
       if (!isMountedRef.current) return;
-      if (jsonTotal?.success) setTotalSinRestriccionBD(jsonTotal.total || 0);
-      if (jsonMios?.success) setTotalMisRegistros(jsonMios.total || 0);
-    } catch (err) {
-      console.error("Error al obtener contadores:", err);
-    }
-  }, [userIdStable]);
 
-  useEffect(() => {
-    fetchContadores();
-  }, [fetchContadores]);
-
-  const fetchOcurrencias = useCallback(
-    async (page: number, limit: number) => {
-      fetchAbortRef.current?.abort();
-      const controller = new AbortController();
-      fetchAbortRef.current = controller;
-
-      setLoading(true);
-
-      try {
-        let url = `${API_URL}/ocurrencias/listar/tablasipcop-rango12h?page=${page}&limit=${limit}`;
-
-        if (filtroPropietario === "MIOS" && userIdStable) {
-          url += `&id_usuario=${encodeURIComponent(userIdStable)}`;
-        } else if (reporteServicioActivo) {
-          url += `&filtro_modalidad=SOLO_139_140`;
-        } else {
-          url += `&filtro_modalidad=EXCLUIR_139_140`;
-        }
-
-        const response = await fetch(url, { signal: controller.signal });
-        const json = await response.json();
-
-        if (!isMountedRef.current) return;
-        if (json && json.success && Array.isArray(json.data)) {
-          setReportesCompletos(json.data);
-          setTotalRegistrosBD(json.total || 0);
-        } else {
-          setReportesCompletos([]);
-          setTotalRegistrosBD(0);
-        }
-      } catch (error: any) {
-        if (error?.name === "AbortError") return;
-        console.error("Error al obtener datos operativos:", error);
-        if (isMountedRef.current) {
-          setReportesCompletos([]);
-          setTotalRegistrosBD(0);
-        }
-      } finally {
-        if (isMountedRef.current && fetchAbortRef.current === controller) {
-          setLoading(false);
-        }
+      if (json && json.success) {
+        setReportesCompletos(json.data || []);
+        setTotalRegistrosBD(json.total || 0);
+        setConteosPorEstado(json.conteosPorEstado || {});
+        setEsBusqueda12Horas(Boolean(json.es12Horas));
+      } else {
+        setReportesCompletos([]);
+        setTotalRegistrosBD(0);
+        setConteosPorEstado({});
+        setEsBusqueda12Horas(false);
       }
-    },
-    [filtroPropietario, reporteServicioActivo, userIdStable]
-  );
+    } catch (error: any) {
+      if (error?.name === "AbortError") return;
+      console.error("Error al obtener registros:", error);
+      if (isMountedRef.current) {
+        setReportesCompletos([]);
+        setTotalRegistrosBD(0);
+      }
+    } finally {
+      clearTimeout(timer);
+      if (listAbortRef.current === controller && isMountedRef.current) {
+        setLoading(false);
+      }
+    }
+  }, [paginaActual, registrosPorPagina, filtrosAplicados]);
 
   useEffect(() => {
-    fetchOcurrencias(paginaActual, registrosPorPagina);
-  }, [paginaActual, registrosPorPagina, fetchOcurrencias]);
+    fetchOcurrencias();
+  }, [fetchOcurrencias]);
 
-  const handleCloseModalInsert = useCallback(() => {
-    setModalInsertOpen(null);
-    fetchContadores();
-
-    if (filtroPropietario === "TODOS" && paginaActual === 1) {
-      fetchOcurrencias(1, registrosPorPagina);
-    } else {
-      setFiltroPropietario("TODOS");
-      setPaginaActual(1);
-    }
-  }, [
-    filtroPropietario,
-    paginaActual,
-    registrosPorPagina,
-    fetchContadores,
-    fetchOcurrencias,
-  ]);
-
-  const horasEdicionInvalidas = useMemo(() => {
-    if (
-      !registroEditar?.hora_alerta ||
-      !registroEditar?.hora_llegada ||
-      !registroEditar?.hora_repliegue
-    ) {
-      return false;
-    }
-
-    const aMinutos = (horaStr: string) => {
-      const [h, m] = horaStr.split(":").map(Number);
-      if (Number.isNaN(h) || Number.isNaN(m)) return NaN;
-      return h * 60 + m;
+  useEffect(() => {
+    if (!dropdownModalidadesOpen && !dropdownEstadosOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (!target.closest("#dropdown-modalidades-container")) {
+        setDropdownModalidadesOpen(false);
+      }
+      if (!target.closest("#dropdown-estados-container")) {
+        setDropdownEstadosOpen(false);
+      }
     };
-
-    const alerta = aMinutos(registroEditar.hora_alerta);
-    let llegada = aMinutos(registroEditar.hora_llegada);
-    let repliegue = aMinutos(registroEditar.hora_repliegue);
-    if (Number.isNaN(alerta) || Number.isNaN(llegada) || Number.isNaN(repliegue)) {
-      return true;
-    }
-
-    if (llegada < alerta) llegada += 1440;
-    if (repliegue < alerta) repliegue += 1440;
-    if (repliegue < llegada) repliegue += 1440;
-
-    const secuenciaCorrecta = alerta <= llegada && llegada <= repliegue;
-    const dentroDe12Horas = repliegue - alerta <= 12 * 60;
-    return !secuenciaCorrecta || !dentroDe12Horas;
-  }, [
-    registroEditar?.hora_alerta,
-    registroEditar?.hora_llegada,
-    registroEditar?.hora_repliegue,
-  ]);
-
-  const ubicacionesFiltradas = useMemo(() => {
-    const q = filtroTexto.trim().toLowerCase();
-    if (!q) return listaUbicaciones;
-    return listaUbicaciones.filter((l) =>
-      (l.label || "").toLowerCase().includes(q)
-    );
-  }, [listaUbicaciones, filtroTexto]);
-
-  const handleFileChangeEdicion = useCallback(
-    async (e: React.ChangeEvent<HTMLInputElement>) => {
-      const files = e.target.files;
-      if (!files || files.length === 0 || !registroEditar) return;
-
-      const fotosActuales = registroEditar.lista_fotos || [];
-      const espacioDisponible = 4 - fotosActuales.length;
-      if (espacioDisponible <= 0) {
-        alert("Ya has alcanzado el límite máximo de 4 fotos.");
-        e.target.value = "";
-        return;
-      }
-
-      const archivosAProcesar = Array.from(files).slice(0, espacioDisponible);
-      setSubiendoFotoEdicion(true);
-
-      try {
-        const urlsSubidas = await Promise.all(
-          archivosAProcesar.map(async (file) => {
-            const comprimida = await comprimirImagen(file);
-            return subirFotoAlServidor(
-              comprimida,
-              API_URL,
-              undefined,
-              registroEditar.fecha_evento?.split("T")[0]
-            );
-          })
-        );
-
-        if (!isMountedRef.current) return;
-        setRegistroEditar((prev) =>
-          prev
-            ? {
-                ...prev,
-                lista_fotos: [...(prev.lista_fotos || []), ...urlsSubidas],
-              }
-            : null
-        );
-      } catch (error: any) {
-        console.error("Error subiendo fotos en edición:", error);
-        alert(error?.message || "No se pudo subir una o más imágenes.");
-      } finally {
-        if (isMountedRef.current) setSubiendoFotoEdicion(false);
-        e.target.value = "";
-      }
-    },
-    [registroEditar]
-  );
+    window.addEventListener("click", handleClickOutside);
+    return () => window.removeEventListener("click", handleClickOutside);
+  }, [dropdownModalidadesOpen, dropdownEstadosOpen]);
 
   const handleGuardarCambios = async () => {
-    if (
-      !registroEditar ||
-      esModalidad139Bloqueada(registroEditar) ||
-      guardandoEdicion ||
-      subiendoFotoEdicion
-    ) {
-      return;
-    }
-    if (horasEdicionInvalidas) {
-      alert("Corrige la secuencia u horario antes de guardar.");
-      return;
-    }
+    if (!registroEditar || savingRef.current) return;
 
-    limpiarTimersEdicion();
-    setGuardandoEdicion(true);
+    savingRef.current = true;
+    limpiarTimers();
+    setSaving(true);
     setUploadProgress(0);
     setUploadStatus("Actualizando...");
     setIsFinished(false);
 
-    intervalRef.current = setInterval(
-      () => setUploadProgress((p) => (p < 90 ? p + 10 : p)),
-      100
-    );
+    intervalRef.current = setInterval(() => {
+      setUploadProgress((p) => (p < 90 ? p + 10 : p));
+    }, 100);
 
     const controller = new AbortController();
-    const abortTimeout = setTimeout(() => controller.abort(), 30000);
+    const requestTimeout = setTimeout(() => controller.abort(), 25000);
 
     try {
       const response = await fetch(
-        `${API_URL}/ocurrencias/editar/${registroEditar.id_ocurrencia}`,
+        `${API_URL}/ocurrencias/editarseguro-sipcop/${registroEditar.id_ocurrencia}`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(registroEditar),
+          body: JSON.stringify({
+            id_modalidad: registroEditar.id_modalidad,
+            id_resultado_real: registroEditar.id_resultado,
+            id_consecuencia_real: registroEditar.id_consecuencia,
+            id_lugar_real: registroEditar.id_lugarsip,
+            id_medio_real: registroEditar.id_medio,
+            estado: registroEditar.estado,
+            patrimonio_real: registroEditar.patrimonio_real,
+            arresto_ciudadano: registroEditar.arresto_ciudadano,
+            victimas: registroEditar.victimas || [],
+            agresores: registroEditar.agresores || [],
+          }),
           signal: controller.signal,
         }
       );
 
-      const data = await response.json();
-      limpiarTimersEdicion();
+      let data: any = {};
+      try {
+        data = await response.json();
+      } catch {
+        // respuesta no JSON
+      }
 
+      limpiarTimers();
       if (!isMountedRef.current) return;
 
-      if (data.success) {
+      if (response.ok && data.success) {
         setUploadProgress(100);
         setUploadStatus("¡Correcto!");
         setIsFinished(true);
 
         timeoutRef.current = setTimeout(() => {
           if (!isMountedRef.current) return;
-          setGuardandoEdicion(false);
+          savingRef.current = false;
+          setSaving(false);
           setRegistroEditar(null);
-          fetchContadores();
-          fetchOcurrencias(paginaActual, registrosPorPagina);
+          fetchOcurrencias();
         }, 600);
       } else {
-        setGuardandoEdicion(false);
-        alert("Error del servidor: " + (data.error || "No se pudo actualizar"));
+        savingRef.current = false;
+        setSaving(false);
+        window.alert(
+          "Error del servidor: " + (data.error || "No se pudo actualizar")
+        );
       }
     } catch (error: any) {
-      limpiarTimersEdicion();
+      limpiarTimers();
       if (!isMountedRef.current) return;
-      setGuardandoEdicion(false);
+      savingRef.current = false;
+      setSaving(false);
       console.error("Error de conexión:", error);
-      alert(
+      window.alert(
         error?.name === "AbortError"
           ? "El servidor tardó demasiado en responder."
           : "No se pudo conectar con el servidor."
       );
     } finally {
-      clearTimeout(abortTimeout);
+      clearTimeout(requestTimeout);
     }
   };
 
-  useEffect(() => {
-    const estiloHover = document.createElement("style");
-    estiloHover.innerText = `
-      .fila-tabla-operativa:hover {
-        background-color: #f1f5f9 !important;
-        transition: background-color 0.15s ease-in-out;
-      }
-      .link-evidencia-foto:hover {
-        background-color: #e2e8f0 !important;
-      }
-      .link-evidencia-foto:hover + .tooltip-miniatura,
-      .tooltip-miniatura:hover,
-      .link-evidencia-edicion:hover + .tooltip-miniatura-edicion,
-      .tooltip-miniatura-edicion:hover {
-        display: block !important;
-      }
-    `;
-    document.head.appendChild(estiloHover);
-    return () => {
-      document.head.removeChild(estiloHover);
-    };
-  }, []);
+  const tieneFechasSeleccionadas = useMemo(() => {
+    const hayFechasReporte = Boolean(fechaReporteInicio && fechaReporteFin);
+    const hayFechasEvento = Boolean(fechaEventoInicio && fechaEventoFin);
+    return hayFechasReporte || hayFechasEvento;
+  }, [fechaReporteInicio, fechaReporteFin, fechaEventoInicio, fechaEventoFin]);
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        if (modalConfirmacionOpen) {
-          setModalConfirmacionOpen(false);
-        } else if (registroEditar && !guardandoEdicion) {
-          setRegistroEditar(null);
-        } else {
-          setDetalleSeleccionado(null);
-        }
+  const formatearFechaDDMMYYYY = (fechaStr: string) => {
+    if (!fechaStr) return "";
+    const d = parseFechaPeru(fechaStr);
+    if (!d) return fechaStr;
+    return `${String(d.getDate()).padStart(2, "0")}/${String(
+      d.getMonth() + 1
+    ).padStart(2, "0")}/${d.getFullYear()}`;
+  };
+
+  const labelNormMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of listaUbicaciones) {
+      if (item?.label && !map.has(item.label)) {
+        map.set(item.label, normalizeText(item.label));
       }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [modalConfirmacionOpen, registroEditar, guardandoEdicion]);
+    }
+    return map;
+  }, [listaUbicaciones]);
+
+  const filtroModalidadOptimizado = useCallback(
+    (keyword: string, label: string) => {
+      const terms = normalizeText(keyword).trim().split(/\s+/).filter(Boolean);
+      if (terms.length === 0) return true;
+      const cleanLabel = labelNormMap.get(label) ?? normalizeText(label);
+      return terms.every((w) => cleanLabel.includes(w));
+    },
+    [labelNormMap]
+  );
 
   const totalPaginas = useMemo(() => {
     const paginas = Math.ceil(totalRegistrosBD / registrosPorPagina);
     return paginas > 0 ? paginas : 1;
   }, [totalRegistrosBD, registrosPorPagina]);
 
-  const hoyLocal = getHoyLocal();
+  const toggleModalidadFiltro = (mod: string) => {
+    setModalidadesSeleccionadas((prev) =>
+      prev.includes(mod) ? prev.filter((m) => m !== mod) : [...prev, mod]
+    );
+  };
+
+  const toggleEstadoFiltro = (est: string) => {
+    setEstadosSeleccionados((prev) =>
+      prev.includes(est) ? prev.filter((e) => e !== est) : [...prev, est]
+    );
+  };
+
+  const handleEjecutarBusqueda = () => {
+    if (!tieneFechasSeleccionadas) return;
+
+    if (
+      fechaReporteInicio &&
+      fechaReporteFin &&
+      fechaReporteInicio > fechaReporteFin
+    ) {
+      window.alert(
+        "La fecha de inicio de registro no puede ser mayor a la fecha fin."
+      );
+      return;
+    }
+
+    if (
+      fechaEventoInicio &&
+      fechaEventoFin &&
+      fechaEventoInicio > fechaEventoFin
+    ) {
+      window.alert(
+        "La fecha de inicio de ocurrencia no puede ser mayor a la fecha fin."
+      );
+      return;
+    }
+
+    setDropdownModalidadesOpen(false);
+    setDropdownEstadosOpen(false);
+    setPaginaActual(1);
+    setFiltrosAplicados({
+      fechaReporteInicio: fechaReporteInicio.trim(),
+      fechaReporteFin: fechaReporteFin.trim(),
+      fechaEventoInicio: fechaEventoInicio.trim(),
+      fechaEventoFin: fechaEventoFin.trim(),
+      patrimonio: patrimonioFiltro.trim(),
+      arresto: arrestoFiltro.trim(),
+      roboHurto: soloRoboHurto,
+      modalidades: [...modalidadesSeleccionadas],
+      estados: [...estadosSeleccionados],
+    });
+  };
+
+  const handleLimpiarFiltros = () => {
+    setFechaReporteInicio("");
+    setFechaReporteFin("");
+    setFechaEventoInicio("");
+    setFechaEventoFin("");
+    setPatrimonioFiltro("");
+    setArrestoFiltro("");
+    setSoloRoboHurto(false);
+    setModalidadesSeleccionadas([]);
+    setEstadosSeleccionados([]);
+    setDropdownModalidadesOpen(false);
+    setDropdownEstadosOpen(false);
+    setPaginaActual(1);
+
+    setFiltrosAplicados({
+      fechaReporteInicio: "",
+      fechaReporteFin: "",
+      fechaEventoInicio: "",
+      fechaEventoFin: "",
+      patrimonio: "",
+      arresto: "",
+      roboHurto: false,
+      modalidades: [],
+      estados: [],
+    });
+  };
+
+  const cantidadFiltrosActivos = useMemo(() => {
+    let count = 0;
+    if (fechaReporteInicio || fechaReporteFin) count++;
+    if (fechaEventoInicio || fechaEventoFin) count++;
+    if (patrimonioFiltro) count++;
+    if (arrestoFiltro) count++;
+    if (soloRoboHurto) count++;
+    if (modalidadesSeleccionadas.length > 0)
+      count += modalidadesSeleccionadas.length;
+    if (estadosSeleccionados.length > 0) count += estadosSeleccionados.length;
+    return count;
+  }, [
+    fechaReporteInicio,
+    fechaReporteFin,
+    fechaEventoInicio,
+    fechaEventoFin,
+    patrimonioFiltro,
+    arrestoFiltro,
+    soloRoboHurto,
+    modalidadesSeleccionadas,
+    estadosSeleccionados,
+  ]);
 
   return (
     <div style={styles.container}>
-      {/* Accesos Rápidos */}
-      <div style={styles.grid}>
-        <button
-          onClick={() => setModalInsertOpen("camara")}
-          style={{ ...styles.card, backgroundColor: MJM_BLUE }}
-        >
-          <Ionicons name="videocam" size={26} color="white" />
-          <div style={styles.cardLab}>CÁMARA</div>
-        </button>
-        <button
-          onClick={() => setModalInsertOpen("telefono")}
-          style={{ ...styles.card, backgroundColor: MJM_BLUE }}
-        >
-          <Ionicons name="call" size={26} color="white" />
-          <div style={styles.cardLab}>TELÉFONO</div>
-        </button>
-        <button
-          onClick={() => setModalInsertOpen("boton")}
-          style={{ ...styles.card, backgroundColor: MJM_BLUE }}
-        >
-          <Ionicons name="alert-circle" size={26} color="white" />
-          <div style={styles.cardLab}>BOTÓN DE PÁNICO</div>
-        </button>
-        <button
-          onClick={() => setModalInsertOpen("redes")}
-          style={{ ...styles.card, backgroundColor: MJM_BLUE }}
-        >
-          <Ionicons name="share-social" size={26} color="white" />
-          <div style={styles.cardLab}>REDES SOCIALES</div>
-        </button>
-        <button
-          onClick={() => setModalInsertOpen("operador")}
-          style={{ ...styles.card, backgroundColor: MJM_BLUE }}
-        >
-          <Ionicons name="megaphone" size={26} color="white" />
-          <div style={styles.cardLab}>RADIOPERADOR</div>
-        </button>
+      <style>{`
+        .link-evidencia-foto:hover {
+          background-color: #f1f5f9 !important;
+          border-color: #024885 !important;
+          color: #024885 !important;
+        }
+        .link-evidencia-foto:hover + .tooltip-miniatura,
+        .tooltip-miniatura:hover,
+        .link-evidencia-edicion:hover + .tooltip-miniatura-edicion,
+        .tooltip-miniatura-edicion:hover {
+          display: block !important;
+        }
+      `}</style>
 
-        <div
+      {/* CABECERA DINÁMICA */}
+      <div style={styles.header}>
+        <h2
           style={{
-            ...styles.card,
-            backgroundColor: MJM_BLUE,
-            display: "flex",
-            flexDirection: "row",
-            padding: 0,
-            overflow: "hidden",
+            color: MJM_BLUE,
+            margin: 0,
+            fontWeight: 700,
+            fontSize: "20px",
           }}
         >
-          <button
-            onClick={() => setModalInsertOpen("servicioIn")}
-            style={{
-              flex: 1,
-              backgroundColor: "transparent",
-              border: "none",
-              color: "white",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "15px 10px",
-              cursor: "pointer",
-              borderRight: "1px solid rgba(255, 255, 255, 0.2)",
-            }}
-          >
-            <Ionicons name="play-circle" size={24} color="white" />
-            <div style={{ ...styles.cardLab, marginTop: 5 }}>INICIO SERVICIO</div>
-          </button>
-          <button
-            onClick={() => setModalInsertOpen("servicioFi")}
-            style={{
-              flex: 1,
-              backgroundColor: "transparent",
-              border: "none",
-              color: "white",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "15px 10px",
-              cursor: "pointer",
-            }}
-          >
-            <div style={{ ...styles.cardLab, marginTop: 5 }}>REPORTAR FALLAS / CIERRE</div>
-          </button>
-        </div>
+          {esBusqueda12Horas
+            ? `Total Registros (Últimas 12 horas): ${totalRegistrosBD} registros`
+            : `Total Registros: ${totalRegistrosBD} registros`}
+        </h2>
       </div>
 
-      {/* Cabecera Principal */}
-      <div style={styles.header}>
-        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-          <h2 style={{ color: MJM_BLUE, margin: 0, fontWeight: 700, fontSize: "22px" }}>
-            Últimas 12 horas: {totalSinRestriccionBD} registro(s) en total
-          </h2>
-
-          {filtroPropietario === "TODOS" && (
+      {/* PANEL DE FILTROS */}
+      <div style={styles.filterCard}>
+        <div style={styles.filterRow}>
+          <div>
+            <label style={styles.filterLabel}>FECHA REGISTRO:</label>
             <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-              <button
-                onClick={() => {
-                  setReporteServicioActivo((prev) => !prev);
-                  setPaginaActual(1);
-                }}
-                style={{
-                  padding: "7px 14px",
-                  borderRadius: "6px",
-                  border: "none",
-                  fontWeight: 700,
-                  fontSize: "12px",
-                  cursor: "pointer",
-                  backgroundColor: reporteServicioActivo ? MJM_BLUE : "#e2e8f0",
-                  color: reporteServicioActivo ? "#ffffff" : "#475569",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
-                }}
-              >
-                <Ionicons
-                  name={reporteServicioActivo ? "checkbox" : "square-outline"}
-                  size={16}
-                  color={reporteServicioActivo ? "#ffffff" : "#475569"}
-                />
-                Inicio / Fin Servicio
-              </button>
+              <input
+                type="date"
+                max={fechaHoy}
+                value={fechaReporteInicio ?? ""}
+                onChange={(e) => setFechaReporteInicio(e.target.value)}
+                style={styles.inputDate}
+              />
+              <span>-</span>
+              <input
+                type="date"
+                max={fechaHoy}
+                value={fechaReporteFin ?? ""}
+                onChange={(e) => setFechaReporteFin(e.target.value)}
+                style={styles.inputDate}
+              />
             </div>
-          )}
-        </div>
+          </div>
 
-        {/* PESTAÑAS DE PROPIETARIO */}
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <div style={styles.tabs}>
-            <button
-              onClick={() => {
-                fetchOcurrencias(paginaActual, registrosPorPagina);
-                fetchContadores();
-              }}
+          <div>
+            <label style={styles.filterLabel}>FECHA OCURRENCIA:</label>
+            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+              <input
+                type="date"
+                max={fechaHoy}
+                value={fechaEventoInicio ?? ""}
+                onChange={(e) => setFechaEventoInicio(e.target.value)}
+                style={styles.inputDate}
+              />
+              <span>-</span>
+              <input
+                type="date"
+                max={fechaHoy}
+                value={fechaEventoFin ?? ""}
+                onChange={(e) => setFechaEventoFin(e.target.value)}
+                style={styles.inputDate}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label style={styles.filterLabel}>PATRIMONIO:</label>
+            <select
+              value={patrimonioFiltro ?? ""}
+              onChange={(e) => setPatrimonioFiltro(e.target.value)}
+              disabled={!tieneFechasSeleccionadas}
               style={{
-                background: "transparent",
-                border: "none",
-                cursor: "pointer",
-                padding: "0 8px",
+                ...styles.selectRows,
+                opacity: tieneFechasSeleccionadas ? 1 : 0.5,
+                cursor: tieneFechasSeleccionadas ? "pointer" : "not-allowed",
+              }}
+            >
+              <option value="">TODOS</option>
+              <option value="SI">SI</option>
+              <option value="NO">NO</option>
+            </select>
+          </div>
+
+          <div>
+            <label style={styles.filterLabel}>ARRESTO:</label>
+            <select
+              value={arrestoFiltro ?? ""}
+              onChange={(e) => setArrestoFiltro(e.target.value)}
+              disabled={!tieneFechasSeleccionadas}
+              style={{
+                ...styles.selectRows,
+                opacity: tieneFechasSeleccionadas ? 1 : 0.5,
+                cursor: tieneFechasSeleccionadas ? "pointer" : "not-allowed",
+              }}
+            >
+              <option value="">TODOS</option>
+              <option value="SI">SI</option>
+              <option value="NO">NO</option>
+            </select>
+          </div>
+
+          <div>
+            <label style={styles.filterLabel}>DELITO DESCRIPCIÓN:</label>
+            <label
+              style={{
                 display: "flex",
                 alignItems: "center",
-                justifyContent: "center",
-              }}
-              title="Actualizar tabla"
-            >
-              <Ionicons name="reload" size={17} color={MJM_BLUE} />
-            </button>
-            <button
-              onClick={() => {
-                setFiltroPropietario("TODOS");
-                setPaginaActual(1);
-              }}
-              style={{
-                padding: "4px 8px",
-                borderRadius: "4px",
-                border: "none",
-                fontWeight: 600,
+                gap: "6px",
                 fontSize: "11px",
-                cursor: "pointer",
-                backgroundColor:
-                  filtroPropietario === "TODOS" ? MJM_BLUE : "#e2e8f0",
-                color: filtroPropietario === "TODOS" ? "#ffffff" : "#475569",
+                fontWeight: "600",
+                cursor: tieneFechasSeleccionadas ? "pointer" : "not-allowed",
+                marginTop: "6px",
+                opacity: tieneFechasSeleccionadas ? 1 : 0.5,
               }}
             >
-              SOLO OCURRENCIAS
-            </button>
+              <input
+                type="checkbox"
+                checked={soloRoboHurto}
+                disabled={!tieneFechasSeleccionadas}
+                onChange={(e) => setSoloRoboHurto(e.target.checked)}
+              />
+              Robo / Hurto
+            </label>
+          </div>
 
+          {/* DESPLEGABLE MODALIDADES */}
+          <div
+            id="dropdown-modalidades-container"
+            style={{
+              ...styles.dropdownContainer,
+              opacity: tieneFechasSeleccionadas ? 1 : 0.5,
+            }}
+          >
             <button
-              onClick={() => {
-                setFiltroPropietario("MIOS");
-                setPaginaActual(1);
-              }}
+              type="button"
+              onClick={() =>
+                tieneFechasSeleccionadas &&
+                setDropdownModalidadesOpen((prev) => !prev)
+              }
+              disabled={!tieneFechasSeleccionadas}
               style={{
-                padding: "8px 16px",
-                borderRadius: "6px",
-                border: "none",
-                fontWeight: 600,
-                fontSize: "11px",
-                cursor: "pointer",
-                backgroundColor:
-                  filtroPropietario === "MIOS" ? MJM_BLUE : "#e2e8f0",
-                color: filtroPropietario === "MIOS" ? "#ffffff" : "#475569",
+                ...styles.dropdownButton,
+                cursor: tieneFechasSeleccionadas ? "pointer" : "not-allowed",
               }}
             >
-              MIS REGISTROS ({totalMisRegistros})
+              <span>
+                {modalidadesSeleccionadas.length === 0
+                  ? "Filtrar Modalidades"
+                  : `Modalidades (${modalidadesSeleccionadas.length})`}
+              </span>
+              <Ionicons
+                name={dropdownModalidadesOpen ? "chevron-up" : "chevron-down"}
+                size={14}
+                color="#334155"
+              />
             </button>
+            {dropdownModalidadesOpen && tieneFechasSeleccionadas && (
+              <div style={styles.dropdownMenu}>
+                <div style={styles.dropdownHeaderMenu}>
+                  <span
+                    style={{
+                      fontSize: "11px",
+                      fontWeight: "700",
+                      color: "#024885",
+                    }}
+                  >
+                    MODALIDADES
+                  </span>
+                  {modalidadesSeleccionadas.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setModalidadesSeleccionadas([])}
+                      style={styles.btnClearSelection}
+                    >
+                      Limpiar
+                    </button>
+                  )}
+                </div>
+                <div style={styles.dropdownListScroll}>
+                  {listaModalidadesDisponibles.map((mod) => (
+                    <label key={mod} style={styles.dropdownCheckboxItem}>
+                      <input
+                        type="checkbox"
+                        checked={modalidadesSeleccionadas.includes(mod)}
+                        onChange={() => toggleModalidadFiltro(mod)}
+                      />
+                      <span style={{ fontSize: "10px" }}>{mod}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* DESPLEGABLE ESTADOS */}
+          <div
+            id="dropdown-estados-container"
+            style={{
+              ...styles.dropdownContainer,
+              opacity: tieneFechasSeleccionadas ? 1 : 0.5,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() =>
+                tieneFechasSeleccionadas &&
+                setDropdownEstadosOpen((prev) => !prev)
+              }
+              disabled={!tieneFechasSeleccionadas}
+              style={{
+                ...styles.dropdownButton,
+                cursor: tieneFechasSeleccionadas ? "pointer" : "not-allowed",
+              }}
+            >
+              <span>
+                {estadosSeleccionados.length === 0
+                  ? "Filtrar Estados"
+                  : `Estados (${estadosSeleccionados.length})`}
+              </span>
+              <Ionicons
+                name={dropdownEstadosOpen ? "chevron-up" : "chevron-down"}
+                size={14}
+                color="#334155"
+              />
+            </button>
+            {dropdownEstadosOpen && tieneFechasSeleccionadas && (
+              <div style={styles.dropdownMenu}>
+                <div style={styles.dropdownHeaderMenu}>
+                  <span
+                    style={{
+                      fontSize: "11px",
+                      fontWeight: "700",
+                      color: "#024885",
+                    }}
+                  >
+                    ESTADOS
+                  </span>
+                  {estadosSeleccionados.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setEstadosSeleccionados([])}
+                      style={styles.btnClearSelection}
+                    >
+                      Limpiar
+                    </button>
+                  )}
+                </div>
+                <div style={styles.dropdownListScroll}>
+                  {listaEstadosDisponibles.map((est) => (
+                    <label key={est} style={styles.dropdownCheckboxItem}>
+                      <input
+                        type="checkbox"
+                        checked={estadosSeleccionados.includes(est)}
+                        onChange={() => toggleEstadoFiltro(est)}
+                      />
+                      <span style={{ fontSize: "10px" }}>{est}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* BOTONES BUSCAR Y LIMPIAR */}
+          <div
+            style={{
+              display: "flex",
+              gap: "8px",
+              alignItems: "flex-end",
+              marginTop: "auto",
+            }}
+          >
+            <button
+              type="button"
+              onClick={handleEjecutarBusqueda}
+              disabled={!tieneFechasSeleccionadas || loading}
+              style={{
+                ...styles.btnSearch,
+                backgroundColor: tieneFechasSeleccionadas
+                  ? MJM_BLUE
+                  : "#94a3b8",
+                cursor: tieneFechasSeleccionadas ? "pointer" : "not-allowed",
+              }}
+            >
+              <Ionicons name="search" size={14} color="white" /> Buscar
+            </button>
+            {cantidadFiltrosActivos > 0 && (
+              <button
+                type="button"
+                onClick={handleLimpiarFiltros}
+                style={styles.btnClearFilters}
+              >
+                <Ionicons name="reload" size={14} color="white" /> Limpiar (
+                {cantidadFiltrosActivos})
+              </button>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Tabla de Datos */}
+      {/* TABLA PRINCIPAL */}
       <div style={styles.tableCard}>
         <div style={styles.tableScrollContainer}>
           <table
@@ -792,288 +1023,511 @@ export default function ReportesWebScreen() {
           >
             <thead>
               <tr style={styles.thead}>
-                <th style={{ ...styles.th, width: "4%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>N°</th>
-                <th style={{ ...styles.th, width: "12%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>FECHA REGISTRO</th>
-                <th style={{ ...styles.th, width: "2%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>TUR.</th>
-                <th style={{ ...styles.th, width: "15%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>PERSONAL</th>
-                <th style={{ ...styles.th, width: "10%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>ORIGEN</th>
-                <th style={{ ...styles.th, width: "18%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>MODALIDAD</th>
-                <th style={{ ...styles.th, width: "7%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>FECHA</th>
-                <th style={{ ...styles.th, width: "5%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>HORA</th>
-                <th style={{ ...styles.th, width: "17%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>UBICACIÓN</th>
                 <th
                   style={{
                     ...styles.th,
-                    width: "4%",
+                    width: "3.5%",
                     textAlign: "center",
-                    borderRight: filtroPropietario === "MIOS" ? "1px solid #cbd5e1" : "none",
+                    borderRight: "1px solid #cbd5e1",
                   }}
                 >
-                  FOTOS
+                  N°
                 </th>
-                {filtroPropietario === "MIOS" && (
-                  <th style={{ ...styles.th, width: "5%", textAlign: "center" }}>EDITAR</th>
-                )}
+                <th
+                  style={{
+                    ...styles.th,
+                    width: "9%",
+                    textAlign: "center",
+                    borderRight: "1px solid #cbd5e1",
+                  }}
+                >
+                  FECHA REGISTRO
+                </th>
+                <th
+                  style={{
+                    ...styles.th,
+                    width: "16%",
+                    textAlign: "center",
+                    borderRight: "1px solid #cbd5e1",
+                  }}
+                >
+                  DATOS IMPORTANTES
+                </th>
+                <th
+                  style={{
+                    ...styles.th,
+                    width: "16%",
+                    textAlign: "center",
+                    borderRight: "1px solid #cbd5e1",
+                  }}
+                >
+                  MODALIDAD
+                </th>
+                <th
+                  style={{
+                    ...styles.th,
+                    width: "5%",
+                    textAlign: "center",
+                    borderRight: "1px solid #cbd5e1",
+                  }}
+                >
+                  FECHA OCURRENCIA
+                </th>
+                <th
+                  style={{
+                    ...styles.th,
+                    width: "5%",
+                    textAlign: "center",
+                    borderRight: "1px solid #cbd5e1",
+                  }}
+                >
+                  VÍCTIMA
+                </th>
+                <th
+                  style={{
+                    ...styles.th,
+                    width: "5%",
+                    textAlign: "center",
+                    borderRight: "1px solid #cbd5e1",
+                  }}
+                >
+                  AGRESOR
+                </th>
+                <th
+                  style={{
+                    ...styles.th,
+                    width: "3%",
+                    textAlign: "center",
+                    borderRight: "1px solid #cbd5e1",
+                  }}
+                >
+                  CONTRA. PTR.
+                </th>
+                <th
+                  style={{
+                    ...styles.th,
+                    width: "3%",
+                    textAlign: "center",
+                    borderRight: "1px solid #cbd5e1",
+                  }}
+                >
+                  ARREST. C.
+                </th>
+                <th
+                  style={{
+                    ...styles.th,
+                    width: "5.5%",
+                    textAlign: "center",
+                    borderRight: "1px solid #cbd5e1",
+                  }}
+                >
+                  ESTADO
+                </th>
+                <th style={{ ...styles.th, width: "4%", textAlign: "center" }}>
+                  EDITAR
+                </th>
               </tr>
             </thead>
-
             <tbody>
               {loading ? (
                 <tr>
-                  <td
-                    colSpan={filtroPropietario === "MIOS" ? 11 : 10}
-                    style={{
-                      textAlign: "center",
-                      padding: "40px",
-                      color: MJM_BLUE,
-                      backgroundColor: "#f8fafc",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: "10px",
-                        fontWeight: "600",
-                        fontSize: "15px",
-                      }}
-                    >
-                      <span>Cargando registros del periodo... Por favor espere.</span>
-                    </div>
+                  <td colSpan={11} style={{ textAlign: "center", padding: "30px" }}>
+                    Cargando registros...
                   </td>
                 </tr>
               ) : reportesCompletos.length === 0 ? (
                 <tr>
-                  <td
-                    colSpan={filtroPropietario === "MIOS" ? 11 : 10}
-                    style={{ textAlign: "center", padding: "30px", color: "#64748b" }}
-                  >
+                  <td colSpan={11} style={{ textAlign: "center", padding: "30px" }}>
                     No se encontraron registros.
                   </td>
                 </tr>
               ) : (
                 reportesCompletos.map((item) => {
-                  const vehiculosTexto = Array.isArray(item.vehiculos)
-                    ? item.vehiculos.join(", ")
-                    : item.placa_con_tipo || "";
-                  const bloqueada139 = esModalidad139Bloqueada(item);
+                  const fotosItem = extraerFotos(item);
+                  const fechaRepObj = parseFechaPeru(item.fecha_reporte);
+                  const fechaRepFormateada = fechaRepObj
+                    ? `${fechaRepObj
+                        .toLocaleDateString("es-PE", { weekday: "short" })
+                        .replace(".", "")
+                        .toLowerCase()} ${fechaRepObj.toLocaleDateString(
+                        "es-PE"
+                      )} - ${fechaRepObj.toLocaleTimeString("es-PE", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        hour12: false,
+                      })}`
+                    : item.fecha_reporte || item.fecha_evento || "S/F";
+
+                  const fechaEvtFormateada = item.fecha_evento
+                    ? formatearFechaDDMMYYYY(item.fecha_evento)
+                    : "S/F";
 
                   return (
                     <tr
                       key={item.id_ocurrencia}
-                      className="fila-tabla-operativa"
                       style={styles.tr}
                       onClick={() => setDetalleSeleccionado(item)}
                     >
-                      <td style={{ ...styles.td, textAlign: "center", verticalAlign: "top", borderRight: "1px solid #e2e8f0" }}>
-                        <div style={styles.txtB} title={String(item.id_ocurrencia)}>
+                      <td
+                        style={{
+                          ...styles.td,
+                          borderRight: "1px solid #e2e8f0",
+                          overflow: "hidden",
+                        }}
+                      >
+                        <div
+                          style={{
+                            ...styles.txtB,
+                            textAlign: "center",
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                          title={String(item.id_ocurrencia)}
+                        >
                           #{item.id_ocurrencia}
                         </div>
                       </td>
 
-                      <td style={{ ...styles.td, verticalAlign: "top", borderRight: "1px solid #e2e8f0" }}>
+                      {/* Fecha Registro */}
+                      <td
+                        style={{
+                          ...styles.td,
+                          overflow: "hidden",
+                          borderRight: "1px solid #e2e8f0",
+                        }}
+                      >
                         <div style={styles.celdaTruncadaContainer}>
-                          <div style={{ ...styles.txtB, whiteSpace: "normal", wordBreak: "break-word" }}>
-                            {formatearFechaRegistro(item.fecha_reporte, item.fecha_evento)}
-                          </div>
-                        </div>
-                      </td>
-
-                      {(() => {
-                        const estiloTurno = obtenerEstiloTurno(item.turno);
-
-                        return (
-                          <td
+                          <div
                             style={{
-                              ...styles.td,
-                              borderRight: "1px solid #e2e8f0",
-                              borderLeft: `3px solid ${estiloTurno.borderLeftColor}`,
+                              ...styles.txtB,
+                              whiteSpace: "nowrap",
                               overflow: "hidden",
-                              backgroundColor: estiloTurno.backgroundColor,
-                              height: "100%",
+                              textOverflow: "ellipsis",
                             }}
                           >
-                            <div
-                              style={{
-                                ...styles.celdaTruncadaContainer,
-                                display: "flex",
-                                justifyContent: "center",
-                                alignItems: "center",
-                                width: "100%",
-                                height: "100%",
-                              }}
-                            >
-                              <div
-                                style={{
-                                  ...styles.txtB,
-                                  whiteSpace: "normal",
-                                  wordBreak: "break-word",
-                                  color: estiloTurno.color,
-                                  fontWeight: 600,
-                                  textAlign: "center",
-                                }}
-                              >
-                                {item.turno || "---"}
-                              </div>
-                            </div>
-                          </td>
-                        );
-                      })()}
-
-                      <td style={{ ...styles.td, verticalAlign: "top", borderRight: "1px solid #e2e8f0" }}>
-                        <div style={styles.celdaTruncadaContainer}>
-                          <div style={{ ...styles.txtB, whiteSpace: "normal", wordBreak: "break-word" }} title={item.persona_nombre_completo}>
-                            {item.persona_nombre_completo}
+                            {fechaRepFormateada}
                           </div>
                         </div>
                       </td>
 
-                      <td style={{ ...styles.td, verticalAlign: "top", borderRight: "1px solid #e2e8f0" }}>
-                        <div style={styles.celdaTruncadaContainer}>
-                          <div style={{ ...styles.txtB, whiteSpace: "normal", wordBreak: "break-word", fontSize: "11px" }} title={item.tipo_patrullaje_nombre || "---"}>
-                            {item.tipo_patrullaje_nombre || "---"}
-                          </div>
-                          <div style={{ ...styles.txtS, color: MJM_BLUE, fontWeight: "600", whiteSpace: "normal", wordBreak: "break-word", fontSize: "13px" }} title={item.origen_descripcion}>
-                            {item.origen_descripcion}
-                          </div>
-                          {vehiculosTexto && vehiculosTexto !== "Sin dato" ? (
-                            <div style={{ ...styles.txtS, color: MJM_BLUE, fontWeight: "500", whiteSpace: "normal", wordBreak: "break-word" }} title={vehiculosTexto}>
-                              {vehiculosTexto}
-                            </div>
-                          ) : null}
-                        </div>
-                      </td>
-
-                      <td style={{ ...styles.td, verticalAlign: "top", borderRight: "1px solid #e2e8f0" }}>
-                        <div style={{ whiteSpace: "normal", wordBreak: "break-word" }}>
-                          <span
+                      {/* Datos Importantes */}
+                      <td
+                        style={{
+                          ...styles.td,
+                          borderRight: "1px solid #e2e8f0",
+                          verticalAlign: "middle",
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "4px",
+                          }}
+                        >
+                          <div
                             style={{
-                              ...styles.badge,
-                              display: "inline-block",
-                              maxWidth: "100%",
+                              ...styles.txtB,
+                              display: "-webkit-box",
+                              WebkitLineClamp: "3",
+                              WebkitBoxOrient: "vertical",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
                               whiteSpace: "normal",
                               wordBreak: "break-word",
-                              backgroundColor: (() => {
-                                const mod = String(item.modalidad_nombre || "").toUpperCase();
-                                if (mod.includes("CUADERNO")) return "#dc2626";
-                                if (mod.includes("TÁCTICO")) return MJM_BLUE;
-                                if (mod.includes("PROTECCIÓN ESCOLAR")) return "#eab308";
-                                return "#f1f5f9";
-                              })(),
-                              color: (() => {
-                                const mod = String(item.modalidad_nombre || "").toUpperCase();
-                                if (mod.includes("PROTECCIÓN ESCOLAR")) return "#1e293b";
-                                if (!mod.includes("CUADERNO") && !mod.includes("TÁCTICO")) return "#37393b";
-                                return "white";
-                              })(),
-                              fontWeight: "700",
+                              fontSize: "11px",
+                            }}
+                            title={item.ocurrencia_descripcion || "---"}
+                          >
+                            {item.ocurrencia_descripcion || "---"}
+                          </div>
+
+                          {fotosItem.length > 0 && (
+                            <span
+                              style={{
+                                color: "#024885",
+                                fontWeight: "700",
+                                fontSize: "11px",
+                              }}
+                            >
+                              ({fotosItem.length} fotos adjuntas)
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Modalidad */}
+                      <td
+                        style={{
+                          ...styles.td,
+                          borderRight: "1px solid #e2e8f0",
+                          verticalAlign: "middle",
+                        }}
+                      >
+                        <span
+                          style={{
+                            ...styles.badge,
+                            backgroundColor: "#f1f5f9",
+                            color: "#475569",
+                            fontWeight: "700",
+                            display: "-webkit-box",
+                            WebkitLineClamp: "3",
+                            WebkitBoxOrient: "vertical",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "normal",
+                            wordBreak: "break-word",
+                            fontSize: "11px",
+                          }}
+                          title={item.modalidad_nombre}
+                        >
+                          {item.modalidad_nombre || "---"}
+                        </span>
+                      </td>
+
+                      {/* Fecha Evento */}
+                      <td
+                        style={{
+                          ...styles.td,
+                          borderRight: "1px solid #e2e8f0",
+                          overflow: "hidden",
+                        }}
+                      >
+                        <div
+                          style={{
+                            ...styles.txtB,
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            fontSize: "12px",
+                          }}
+                          title={fechaEvtFormateada}
+                        >
+                          {fechaEvtFormateada}
+                        </div>
+                      </td>
+
+                      {/* Víctima */}
+                      <td
+                        style={{
+                          ...styles.td,
+                          borderRight: "1px solid #e2e8f0",
+                          overflow: "hidden",
+                          backgroundColor: "#e8f5fd",
+                          borderLeft: "3px solid #024885",
+                        }}
+                      >
+                        <div style={{ overflow: "hidden" }}>
+                          <div
+                            style={{
+                              ...styles.txtB,
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              fontSize: "12px",
+                            }}
+                            title={item.nombre_victima || ""}
+                          >
+                            {item.victimas && item.victimas.length > 0 && (
+                              <span
+                                style={{
+                                  color: "#dc2626",
+                                  fontSize: "0.85em",
+                                  fontWeight: "bold",
+                                  marginRight: "4px",
+                                }}
+                              >
+                                ({item.victimas.length})
+                              </span>
+                            )}
+                            {item.nombre_victima || ""}
+                          </div>
+                          <div
+                            style={{
+                              ...styles.txtS,
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              fontSize: "11px",
                             }}
                           >
-                            {item.modalidad_nombre}
-                          </span>
-                        </div>
-                      </td>
-
-                      <td style={{ ...styles.td, borderRight: "1px solid #e2e8f0", textAlign: "center", backgroundColor: "#e8f5fd", borderLeft: `3px solid ${MJM_BLUE}` }}>
-                        <div style={{ ...styles.txtB, whiteSpace: "normal", wordBreak: "break-word", fontWeight: "bold" }}>
-                          {formatearFechaConDia(item.fecha_evento)}
-                        </div>
-                      </td>
-
-                      <td style={{ ...styles.td, borderRight: "1px solid #e2e8f0", textAlign: "center", backgroundColor: "#e8f5fd", borderLeft: `3px solid ${MJM_BLUE}` }}>
-                        <div style={{ ...styles.txtB, whiteSpace: "normal", wordBreak: "break-word", fontWeight: "bold" }}>
-                          {item.hora_llegada ? String(item.hora_llegada).slice(0, 5) : "S/H"}
-                        </div>
-                      </td>
-
-                      <td style={{ ...styles.td, borderRight: "1px solid #e2e8f0", backgroundColor: "#e8f5fd", borderLeft: `3px solid ${MJM_BLUE}` }}>
-                        <div style={styles.celdaTruncadaContainer}>
-                          <div style={{ ...styles.txtB, whiteSpace: "normal", wordBreak: "break-word" }} title={item.label || item.via_nombre || "---"}>
-                            {item.nombre_lugar || "---"}
-                          </div>
-                          <div style={{ ...styles.txtS, whiteSpace: "normal", wordBreak: "break-word" }} title={item.referencia || "Sin referencia"}>
-                            Ref: {item.referencia || "Sin referencia"}
+                            {item.edad_victima ? `Edad: ${item.edad_victima}` : ""}
                           </div>
                         </div>
                       </td>
 
+                      {/* Agresor */}
+                      <td
+                        style={{
+                          ...styles.td,
+                          borderRight: "1px solid #e2e8f0",
+                          overflow: "hidden",
+                          backgroundColor: "#e8f5fd",
+                        }}
+                      >
+                        <div style={{ overflow: "hidden" }}>
+                          <div
+                            style={{
+                              ...styles.txtB,
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              fontSize: "12px",
+                            }}
+                            title={item.nombre_agresor || ""}
+                          >
+                            {item.agresores && item.agresores.length > 0 && (
+                              <span
+                                style={{
+                                  color: "#dc2626",
+                                  fontSize: "0.85em",
+                                  fontWeight: "bold",
+                                  marginRight: "4px",
+                                }}
+                              >
+                                ({item.agresores.length})
+                              </span>
+                            )}
+                            {item.nombre_agresor || ""}
+                          </div>
+                          <div
+                            style={{
+                              ...styles.txtS,
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              fontSize: "11px",
+                            }}
+                          >
+                            {item.edad_agresor ? `Edad: ${item.edad_agresor}` : ""}{" "}
+                            {item.placa_agresor ? `Placa: ${item.placa_agresor}` : ""}
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Patrimonio */}
+                      <td
+                        style={{
+                          ...styles.td,
+                          borderRight: "1px solid #e2e8f0",
+                          backgroundColor: "#e8f5fd",
+                          borderLeft: "3px solid #024885",
+                          overflow: "hidden",
+                        }}
+                      >
+                        <div
+                          style={{
+                            ...styles.txtB,
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            fontSize: "12px",
+                          }}
+                          title={item.patrimonio_real || "---"}
+                        >
+                          {item.patrimonio_real || "---"}
+                        </div>
+                      </td>
+
+                      {/* Arresto */}
+                      <td
+                        style={{
+                          ...styles.td,
+                          borderRight: "1px solid #e2e8f0",
+                          backgroundColor: "#e8f5fd",
+                          overflow: "hidden",
+                        }}
+                      >
+                        <div
+                          style={{
+                            ...styles.txtB,
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            fontSize: "12px",
+                          }}
+                          title={item.arresto_ciudadano || "---"}
+                        >
+                          {item.arresto_ciudadano || "---"}
+                        </div>
+                      </td>
+
+                      {/* Estado */}
+                      <td
+                        style={{
+                          ...styles.td,
+                          borderRight: "1px solid #e2e8f0",
+                          borderLeft: "3px solid #024885",
+                          overflow: "hidden",
+                        }}
+                      >
+                        <span
+                          style={{
+                            ...styles.badge,
+                            display: "inline-block",
+                            maxWidth: "100%",
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            backgroundColor: (() => {
+                              const estado = String(item.estado || "").toUpperCase();
+                              if (estado.includes("SIPCOP")) return "#024885";
+                              if (estado.includes("VERIFICADO")) return "#16a34a";
+                              if (estado.includes("ANULADO")) return "#dc2626";
+                              return "#ababab";
+                            })(),
+                            color: "white",
+                            fontWeight: "700",
+                          }}
+                          title={item.estado || "---"}
+                        >
+                          {item.estado || "---"}
+                        </span>
+                      </td>
+
+                      {/* Editar */}
                       <td
                         style={{
                           ...styles.td,
                           textAlign: "center",
-                          borderLeft: `3px solid ${MJM_BLUE}`,
-                          verticalAlign: "top",
-                          borderRight: filtroPropietario === "MIOS" ? "1px solid #e2e8f0" : "none",
+                          overflow: "hidden",
                         }}
                       >
-                        {(() => {
-                          const total = Array.isArray(item.fotos)
-                            ? item.fotos.filter((f) => f && f !== "null").length
-                            : Number(item.total_fotos || 0);
-
-                          return total > 0 ? (
-                            <span
-                              style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: "4px",
-                                backgroundColor: "#e0f2fe",
-                                color: "#0369a1",
-                                padding: "3px 8px",
-                                borderRadius: "12px",
-                                fontSize: "11px",
-                                fontWeight: "700",
-                              }}
-                            >
-                              📷 {total}
-                            </span>
-                          ) : (
-                            <span style={{ color: "#94a3b8", fontSize: "12px" }}>0</span>
-                          );
-                        })()}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const tieneVictimasAgresores =
+                              (item.victimas?.length || 0) > 0 ||
+                              (item.agresores?.length || 0) > 0;
+                            setRegistroEditar({
+                              ...item,
+                              fotos: fotosItem,
+                              identificado:
+                                item.identificado ||
+                                (tieneVictimasAgresores
+                                  ? "IDENTIFICADO"
+                                  : "NO_IDENTIFICADO"),
+                            });
+                            fetchCamposIpcop(String(item.id_ocurrencia));
+                          }}
+                          style={{
+                            background: "#f8fafc",
+                            border: "1px solid #cbd5e1",
+                            borderRadius: "6px",
+                            cursor: "pointer",
+                            padding: "5px 10px",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+                          }}
+                          title="Editar registro"
+                        >
+                          <Ionicons name="pencil" size={15} color="#024885" />
+                        </button>
                       </td>
-
-                      {filtroPropietario === "MIOS" && (
-                        <td style={{ ...styles.td, textAlign: "center", verticalAlign: "top" }}>
-                          <button
-                            type="button"
-                            disabled={bloqueada139}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (bloqueada139) return;
-                              setRegistroEditar({
-                                ...item,
-                                lista_fotos: item.lista_fotos || item.fotos || [],
-                              });
-                              fetchLugares("default");
-                            }}
-                            style={{
-                              background: bloqueada139 ? "#f1f5f9" : "#f8fafc",
-                              border: `1px solid ${bloqueada139 ? "#e2e8f0" : "#cbd5e1"}`,
-                              borderRadius: "6px",
-                              cursor: bloqueada139 ? "not-allowed" : "pointer",
-                              opacity: bloqueada139 ? 0.45 : 1,
-                              padding: "5px 10px",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              boxShadow: bloqueada139 ? "none" : "0 1px 2px rgba(0,0,0,0.05)",
-                            }}
-                            title={
-                              bloqueada139
-                                ? "Modalidad 139 (Inicio de servicio) no editable"
-                                : "Editar registro"
-                            }
-                          >
-                            <Ionicons
-                              name="pencil"
-                              size={15}
-                              color={bloqueada139 ? "#94a3b8" : MJM_BLUE}
-                            />
-                          </button>
-                        </td>
-                      )}
                     </tr>
                   );
                 })
@@ -1082,29 +1536,99 @@ export default function ReportesWebScreen() {
           </table>
         </div>
 
-        {/* PAGINACIÓN */}
+        {/* FOOTER Y CONTADORES */}
         <div style={styles.tableFooterPagination}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginRight: "auto" }}>
-            <span style={{ fontSize: "12px", color: "#475569", fontWeight: "600" }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "12px",
+              marginRight: "auto",
+            }}
+          >
+            <span style={{ fontSize: "11px", color: "#475569", fontWeight: "600" }}>
               Mostrar:
             </span>
             <select
               value={registrosPorPagina}
               onChange={(e) => {
-                const val = Number(e.target.value);
-                setRegistrosPorPagina(val > 50 ? 50 : val);
+                setRegistrosPorPagina(Number(e.target.value));
                 setPaginaActual(1);
               }}
-              style={{ padding: 6, borderRadius: 6, backgroundColor: "#fff" }}
+              style={styles.selectRows}
             >
-              <option value={10}>10</option>
-              <option value={25}>25</option>
-              <option value={50}>50</option>
+              <option value={10}>10 registros</option>
+              <option value={25}>25 registros</option>
+              <option value={50}>50 registros</option>
+              <option value={100}>100 registros</option>
             </select>
+
+            <span style={{ fontSize: "12px", color: "#024885", marginLeft: "10px" }}>
+              Total encontrados: <strong>{totalRegistrosBD}</strong>
+              {filtrosAplicados.fechaReporteInicio &&
+                filtrosAplicados.fechaReporteFin && (
+                  <span
+                    style={{
+                      fontSize: "11px",
+                      color: "#64748b",
+                      fontWeight: "normal",
+                      marginLeft: "6px",
+                    }}
+                  >
+                    (Reg: {formatearFechaDDMMYYYY(filtrosAplicados.fechaReporteInicio)} al{" "}
+                    {formatearFechaDDMMYYYY(filtrosAplicados.fechaReporteFin)})
+                  </span>
+                )}
+              {filtrosAplicados.fechaEventoInicio &&
+                filtrosAplicados.fechaEventoFin && (
+                  <span
+                    style={{
+                      fontSize: "11px",
+                      color: "#64748b",
+                      fontWeight: "normal",
+                      marginLeft: "6px",
+                    }}
+                  >
+                    (Ocurrencia:{" "}
+                    {formatearFechaDDMMYYYY(filtrosAplicados.fechaEventoInicio)} al{" "}
+                    {formatearFechaDDMMYYYY(filtrosAplicados.fechaEventoFin)})
+                  </span>
+                )}
+            </span>
+
+            <div
+              style={{
+                display: "flex",
+                gap: "6px",
+                flexWrap: "wrap",
+                marginLeft: "8px",
+              }}
+            >
+              {Object.entries(conteosPorEstado).map(([estado, cantidad]) => {
+                const isPendiente = estado === "PENDIENTE";
+                return (
+                  <span
+                    key={estado}
+                    style={{
+                      fontSize: "11px",
+                      backgroundColor: isPendiente ? "#64748b" : "#024885",
+                      color: "#ffffff",
+                      padding: "2px 8px",
+                      borderRadius: "4px",
+                      fontWeight: "600",
+                    }}
+                  >
+                    {estado}: <strong>{cantidad}</strong>
+                  </span>
+                );
+              })}
+            </div>
           </div>
 
           <div style={styles.paginationFlex}>
             <button
+              type="button"
               disabled={paginaActual === 1}
               onClick={() => setPaginaActual((p) => Math.max(p - 1, 1))}
               style={styles.btnPageNew}
@@ -1115,12 +1639,11 @@ export default function ReportesWebScreen() {
                 color={paginaActual === 1 ? "#cbd5e1" : "#334155"}
               />
             </button>
-
-            <div style={styles.pageInfoWrapper}>
+            <span style={styles.pageInfoWrapper}>
               Página {paginaActual} de {totalPaginas}
-            </div>
-
+            </span>
             <button
+              type="button"
               disabled={paginaActual >= totalPaginas}
               onClick={() => setPaginaActual((p) => Math.min(p + 1, totalPaginas))}
               style={styles.btnPageNew}
@@ -1140,19 +1663,30 @@ export default function ReportesWebScreen() {
         <div style={styles.overlay} onClick={() => setDetalleSeleccionado(null)}>
           <div style={styles.modalDetail} onClick={(e) => e.stopPropagation()}>
             <div style={styles.modalHeader}>
-              <h3 style={{ margin: 0, color: MJM_BLUE, fontWeight: 700 }}>
+              <h3 style={{ margin: 0, color: "#024885", fontWeight: 700 }}>
                 N° de Ocurrencia:{" "}
                 {detalleSeleccionado.codigo_seguimiento
                   ? `${detalleSeleccionado.codigo_seguimiento}-SGS-GSC`
                   : "---"}
               </h3>
-              <button onClick={() => setDetalleSeleccionado(null)} style={styles.btnClose}>
+              <button
+                type="button"
+                onClick={() => setDetalleSeleccionado(null)}
+                style={styles.btnClose}
+              >
                 ✕
               </button>
             </div>
 
             <div style={styles.modalBodyScrollable}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "12px",
+                }}
+              >
+                {/* 1. DATOS GENERALES */}
                 <div
                   style={{
                     gridColumn: "span 2",
@@ -1163,17 +1697,25 @@ export default function ReportesWebScreen() {
                     borderRadius: "8px",
                   }}
                 >
-                  <strong style={{ color: MJM_BLUE, fontSize: "13px", display: "block", marginBottom: "10px" }}>
+                  <strong
+                    style={{
+                      color: "#024885",
+                      fontSize: "13px",
+                      display: "block",
+                      marginBottom: "10px",
+                    }}
+                  >
                     <span
                       style={{
                         ...styles.infoValue,
                         fontWeight: "700",
-                        color: MJM_BLUE,
+                        color: "#024885",
                         whiteSpace: "nowrap",
                         overflow: "hidden",
                         textOverflow: "ellipsis",
                         maxWidth: "100%",
                         display: "inline-block",
+                        verticalAlign: "bottom",
                       }}
                       title={detalleSeleccionado.modalidad_nombre || "---"}
                     >
@@ -1181,92 +1723,100 @@ export default function ReportesWebScreen() {
                     </span>
                   </strong>
                   <div style={styles.infoRowGrid}>
-                    <span style={styles.infoLabel}>Datos Personales:</span>
+                    <span style={styles.infoLabel}>DNI Personal:</span>
                     <span style={styles.infoValue}>
-                      {detalleSeleccionado.persona_nombre_completo || "---"}
+                      {detalleSeleccionado.persona_nombre_completo || "---"} -{" "}
+                      {detalleSeleccionado.persona_dni || "---"}
                     </span>
                   </div>
                   <div style={styles.infoRowGrid}>
-                    <span style={styles.infoLabel}>Origen:</span>
+                    <span style={styles.infoLabel}>Origen Alerta:</span>
                     <span style={styles.infoValue}>
                       {detalleSeleccionado.origen_descripcion || "---"} ({" "}
                       {detalleSeleccionado.tipo_patrullaje_nombre || "---"})
                     </span>
                   </div>
                   <div style={styles.infoRowGrid}>
-                    <span style={styles.infoLabel}>Unidad Vehicular:</span>
+                    <span style={styles.infoLabel}>Modalidad:</span>
                     <span style={styles.infoValue}>
-                      {Array.isArray(detalleSeleccionado.vehiculos)
-                        ? detalleSeleccionado.vehiculos.join(", ") || "---"
-                        : detalleSeleccionado.placa_con_tipo || "---"}
+                      {detalleSeleccionado.mod_patrullaje_nombre || "---"}
+                    </span>
+                  </div>
+                  <div style={styles.infoRowGrid}>
+                    <span style={styles.infoLabel}>Unidad / Placa:</span>
+                    <span style={styles.infoValue}>
+                      {detalleSeleccionado.placa_con_tipo ||
+                        detalleSeleccionado.vehiculo_placa ||
+                        "---"}
                     </span>
                   </div>
                   <div style={styles.infoRowGrid}>
                     <span style={styles.infoLabel}>Personal PNP:</span>
                     <span style={styles.infoValue}>
-                      {detalleSeleccionado.pnp_nombre_completo || "---"}
-                    </span>
-                  </div>
-                  <div style={styles.infoRowGrid}>
-                    <span style={styles.infoLabel}>Cámara(s):</span>
-                    <span style={styles.infoValue}>
-                      {Array.isArray(detalleSeleccionado.camaras) &&
-                      detalleSeleccionado.camaras.length > 0 ? (
-                        <ol style={{ margin: 0, paddingLeft: "20px" }}>
-                          {detalleSeleccionado.camaras.map((camara, index) => (
-                            <li key={index}>{camara}</li>
-                          ))}
-                        </ol>
-                      ) : (
-                        <span>---</span>
-                      )}
+                      {detalleSeleccionado.pnp_nombre_completo ||
+                        detalleSeleccionado.pnp_datos ||
+                        "---"}
                     </span>
                   </div>
                 </div>
 
-                <div style={{ padding: "12px", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px" }}>
-                  <strong style={{ color: MJM_BLUE, fontSize: "13px", display: "block", marginBottom: "10px" }}>
+                {/* 2. UBICACIÓN Y TEMPORALIDAD */}
+                <div
+                  style={{
+                    padding: "12px",
+                    backgroundColor: "#f8fafc",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "8px",
+                  }}
+                >
+                  <strong
+                    style={{
+                      color: "#024885",
+                      fontSize: "13px",
+                      display: "block",
+                      marginBottom: "10px",
+                    }}
+                  >
                     Ubicación y temporalidad:
                   </strong>
+
                   <div style={styles.infoRowGrid}>
                     <span style={styles.infoLabel}>Fecha Evento:</span>
                     <span style={styles.infoValue}>
-                      {detalleSeleccionado.fecha_evento
-                        ? formatearFechaConDia(detalleSeleccionado.fecha_evento)
-                        : "S/F"}
+                      {(() => {
+                        const d = parseFechaPeru(detalleSeleccionado.fecha_evento);
+                        return d
+                          ? d.toLocaleDateString("es-ES", {
+                              day: "numeric",
+                              month: "long",
+                              year: "numeric",
+                            })
+                          : detalleSeleccionado.fecha_evento || "S/F";
+                      })()}
                     </span>
                   </div>
 
-                  <div style={{ ...styles.infoRowGrid, display: "flex", justifyContent: "space-between", width: "100%" }}>
-                    <div style={{ textAlign: "center", flex: 1 }}>
-                      <span style={styles.infoLabel}>Hora Alerta:</span>
-                      <div style={styles.infoValue}>
-                        {detalleSeleccionado.hora_alerta
-                          ? String(detalleSeleccionado.hora_alerta).substring(0, 5)
-                          : "S/H"}
-                      </div>
-                    </div>
-
-                    <div style={{ textAlign: "center", flex: 1, borderLeft: "1px solid #eee", borderRight: "1px solid #eee" }}>
-                      <span style={styles.infoLabel}>Hora Llegada:</span>
-                      <div style={styles.infoValue}>
-                        {detalleSeleccionado.hora_llegada
-                          ? String(detalleSeleccionado.hora_llegada).substring(0, 5)
-                          : "S/H"}
-                      </div>
-                    </div>
-                    <div style={{ textAlign: "center", flex: 1 }}>
-                      <span style={styles.infoLabel}>Hora Repliegue:</span>
-                      <div style={styles.infoValue}>
-                        {detalleSeleccionado.hora_repliegue
-                          ? String(detalleSeleccionado.hora_repliegue).substring(0, 5)
-                          : "S/H"}
-                      </div>
-                    </div>
+                  <div style={styles.infoRowGrid}>
+                    <span style={styles.infoLabel}>
+                      Horas (Alert / Lleg / Repl):
+                    </span>
+                    <span style={styles.infoValue}>
+                      {detalleSeleccionado.hora_alerta
+                        ? String(detalleSeleccionado.hora_alerta).substring(0, 5)
+                        : "S/H"}{" "}
+                      /{" "}
+                      {detalleSeleccionado.hora_llegada
+                        ? String(detalleSeleccionado.hora_llegada).substring(0, 5)
+                        : "S/H"}{" "}
+                      /{" "}
+                      {detalleSeleccionado.hora_repliegue
+                        ? String(detalleSeleccionado.hora_repliegue).substring(0, 5)
+                        : "S/H"}
+                    </span>
                   </div>
 
                   <div style={styles.infoRowGrid}>
-                    <span style={styles.infoLabel}>Ubicación:</span>
+                    <span style={styles.infoLabel}>Ubicación / Lugar:</span>
                     <span style={styles.infoValue}>
                       {detalleSeleccionado.nombre_lugar || "---"}
                       <span style={{ color: "#64748b", fontSize: "12px" }}>
@@ -1277,102 +1827,343 @@ export default function ReportesWebScreen() {
                   </div>
                 </div>
 
-                <div style={{ padding: "12px", backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px" }}>
-                  <strong style={{ color: MJM_BLUE, fontSize: "13px", display: "block", marginBottom: "10px" }}>
-                    Contacto y derivación:
+                {/* 3. SIPCOP (Clasificación) */}
+                <div
+                  style={{
+                    padding: "12px",
+                    backgroundColor: "#f8fafc",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "8px",
+                  }}
+                >
+                  <strong
+                    style={{
+                      color: "#024885",
+                      fontSize: "13px",
+                      display: "block",
+                      marginBottom: "10px",
+                    }}
+                  >
+                    Sipcop:
                   </strong>
+
                   <div style={styles.infoRowGrid}>
-                    <span style={styles.infoLabel}>Contribuyente:</span>
+                    <span style={styles.infoLabel}>Resultado:</span>
                     <span style={styles.infoValue}>
-                      {detalleSeleccionado.nombre_informante || "-"} -{" "}
-                      {detalleSeleccionado.numero_telefono}
+                      {detalleSeleccionado.resultado_des || "---"}
                     </span>
                   </div>
                   <div style={styles.infoRowGrid}>
-                    <span style={styles.infoLabel}>Derivado:</span>
+                    <span style={styles.infoLabel}>Consecuencia:</span>
                     <span style={styles.infoValue}>
-                      {(() => {
-                        const rawEntidades =
-                          detalleSeleccionado.entidades ??
-                          detalleSeleccionado.entidades_json;
-
-                        let listaEntidades: any[] = [];
-                        if (Array.isArray(rawEntidades)) {
-                          listaEntidades = rawEntidades;
-                        } else if (typeof rawEntidades === "string" && rawEntidades.trim()) {
-                          try {
-                            const parsed = JSON.parse(rawEntidades);
-                            if (Array.isArray(parsed)) listaEntidades = parsed;
-                          } catch {
-                            listaEntidades = rawEntidades
-                              .split(",")
-                              .map((s) => s.trim())
-                              .filter(Boolean);
-                          }
-                        }
-
-                        const nombres = listaEntidades
-                          .map((e) =>
-                            typeof e === "string"
-                              ? e
-                              : e?.nombre_entidad || e?.label || ""
-                          )
-                          .filter(Boolean);
-
-                        if (nombres.length > 0) {
-                          return (
-                            <ol style={{ margin: 0, paddingLeft: "20px" }}>
-                              {nombres.map((entidad, index) => (
-                                <li key={index}>{entidad}</li>
-                              ))}
-                            </ol>
-                          );
-                        }
-
-                        return (
-                          <span>
-                            {detalleSeleccionado.unidad_encargada || "SERENAZGO"}
-                          </span>
-                        );
-                      })()}
+                      {detalleSeleccionado.consecuencia_des || "---"}
+                    </span>
+                  </div>
+                  <div style={styles.infoRowGrid}>
+                    <span style={styles.infoLabel}>Lugar:</span>
+                    <span style={styles.infoValue}>
+                      {detalleSeleccionado.lugar_des || "---"}
+                    </span>
+                  </div>
+                  <div style={styles.infoRowGrid}>
+                    <span style={styles.infoLabel}>Medio:</span>
+                    <span style={styles.infoValue}>
+                      {detalleSeleccionado.medio_des || "---"}
                     </span>
                   </div>
                 </div>
-              </div>
 
-              {/* EVIDENCIAS */}
-              {(() => {
-                const fotosArray = (
-                  detalleSeleccionado.lista_fotos ||
-                  detalleSeleccionado.fotos ||
-                  []
-                ).filter((f) => f && f !== "null");
+                {/* 4. CONTACTO Y DERIVACIÓN */}
+                <div
+                  style={{
+                    gridColumn: "span 2",
+                    padding: "12px",
+                    backgroundColor: "#f8fafc",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "8px",
+                  }}
+                >
+                  <strong
+                    style={{
+                      color: "#024885",
+                      fontSize: "13px",
+                      display: "block",
+                      marginBottom: "10px",
+                    }}
+                  >
+                    Contacto y Derivación:
+                  </strong>
 
-                if (fotosArray.length === 0) return null;
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: "12px",
+                    }}
+                  >
+                    <div style={styles.infoRowGrid}>
+                      <span style={styles.infoLabel}>Contribuyente:</span>
+                      <span style={styles.infoValue}>
+                        {detalleSeleccionado.nombre_informante || "---"} -{" "}
+                        {detalleSeleccionado.numero_telefono || "---"}
+                      </span>
+                    </div>
+                    <div style={styles.infoRowGrid}>
+                      <span style={styles.infoLabel}>Derivado:</span>
+                      <span style={styles.infoValue}>
+                        {detalleSeleccionado.unidad_encargada || "---"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
 
-                return (
-                  <div style={{ marginTop: "16px" }}>
-                    <strong style={styles.sectionTitle}>
-                      Evidencias Adjuntas ({fotosArray.length}):
-                    </strong>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "8px" }}>
-                      {fotosArray.map((foto: any, idx: number) => {
-                        const urlFotoFinal = obtenerUrlFoto(foto);
-                        return (
-                          <div key={idx} style={{ position: "relative", display: "inline-block" }}>
+                {/* 5. VÍCTIMAS Y AGRESORES */}
+                <div
+                  style={{
+                    gridColumn: "span 2",
+                    padding: "16px",
+                    backgroundColor: "#f8fafc",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "10px",
+                  }}
+                >
+                  <strong
+                    style={{
+                      color: "#024885",
+                      fontSize: "13px",
+                      display: "block",
+                      marginBottom: "12px",
+                    }}
+                  >
+                    Información de Involucrados:
+                  </strong>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: "14px",
+                    }}
+                  >
+                    {/* Víctimas */}
+                    <div
+                      style={{
+                        backgroundColor: "#ffffff",
+                        padding: "12px",
+                        borderRadius: "8px",
+                        border: "1px solid #cbd5e1",
+                      }}
+                    >
+                      <span
+                        style={{
+                          display: "block",
+                          color: "#024885",
+                          fontWeight: "700",
+                          fontSize: "12px",
+                          marginBottom: "10px",
+                          borderBottom: "2px solid #f1f5f9",
+                          paddingBottom: "6px",
+                        }}
+                      >
+                        VICTIMA(S)
+                      </span>
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "8px",
+                          fontSize: "12px",
+                        }}
+                      >
+                        <div>
+                          <span style={{ color: "#64748b", fontWeight: "600", display: "block" }}>
+                            Nombres:
+                          </span>
+                          <span style={{ color: "#1e293b", paddingLeft: "6px", borderLeft: "2px solid #e2e8f0", display: "block" }}>
+                            {detalleSeleccionado.victimas_nombres ||
+                              detalleSeleccionado.nombre_victima ||
+                              "---"}
+                          </span>
+                        </div>
+                        <div>
+                          <span style={{ color: "#64748b", fontWeight: "600", display: "block" }}>
+                            Edad(es):
+                          </span>
+                          <span style={{ color: "#1e293b", paddingLeft: "6px", borderLeft: "2px solid #e2e8f0", display: "block" }}>
+                            {detalleSeleccionado.victimas_edades ||
+                              detalleSeleccionado.edad_victima ||
+                              "---"}
+                          </span>
+                        </div>
+                        <div>
+                          <span style={{ color: "#64748b", fontWeight: "600", display: "block" }}>
+                            Placa(s):
+                          </span>
+                          <span style={{ color: "#1e293b", paddingLeft: "6px", borderLeft: "2px solid #e2e8f0", display: "block" }}>
+                            {detalleSeleccionado.victimas_placas ||
+                              detalleSeleccionado.placa_victima ||
+                              "---"}
+                          </span>
+                        </div>
+                        <div>
+                          <span style={{ color: "#64748b", fontWeight: "600", display: "block" }}>
+                            Relación c/ Agresor:
+                          </span>
+                          <span style={{ color: "#1e293b", paddingLeft: "6px", borderLeft: "2px solid #e2e8f0", display: "block" }}>
+                            {detalleSeleccionado.victimas_relacion || "---"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Agresores */}
+                    <div
+                      style={{
+                        backgroundColor: "#ffffff",
+                        padding: "12px",
+                        borderRadius: "8px",
+                        border: "1px solid #cbd5e1",
+                      }}
+                    >
+                      <span
+                        style={{
+                          display: "block",
+                          color: "#024885",
+                          fontWeight: "700",
+                          fontSize: "12px",
+                          marginBottom: "10px",
+                          borderBottom: "2px solid #f1f5f9",
+                          paddingBottom: "6px",
+                        }}
+                      >
+                        AGRESOR(ES)
+                      </span>
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "8px",
+                          fontSize: "12px",
+                        }}
+                      >
+                        <div>
+                          <span style={{ color: "#64748b", fontWeight: "600", display: "block" }}>
+                            Nombres:
+                          </span>
+                          <span style={{ color: "#1e293b", paddingLeft: "6px", borderLeft: "2px solid #e2e8f0", display: "block" }}>
+                            {detalleSeleccionado.agresores_nombres ||
+                              detalleSeleccionado.nombre_agresor ||
+                              "---"}
+                          </span>
+                        </div>
+                        <div>
+                          <span style={{ color: "#64748b", fontWeight: "600", display: "block" }}>
+                            Edad(es):
+                          </span>
+                          <span style={{ color: "#1e293b", paddingLeft: "6px", borderLeft: "2px solid #e2e8f0", display: "block" }}>
+                            {detalleSeleccionado.agresores_edades ||
+                              detalleSeleccionado.edad_agresor ||
+                              "---"}
+                          </span>
+                        </div>
+                        <div>
+                          <span style={{ color: "#64748b", fontWeight: "600", display: "block" }}>
+                            Placa(s):
+                          </span>
+                          <span style={{ color: "#1e293b", paddingLeft: "6px", borderLeft: "2px solid #e2e8f0", display: "block" }}>
+                            {detalleSeleccionado.agresores_placas ||
+                              detalleSeleccionado.placa_agresor ||
+                              "---"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 6. DATOS IMPORTANTES */}
+                <div
+                  style={{
+                    gridColumn: "span 2",
+                    padding: "12px",
+                    backgroundColor: "#f8fafc",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "8px",
+                  }}
+                >
+                  <strong
+                    style={{
+                      color: "#024885",
+                      fontSize: "13px",
+                      display: "block",
+                      marginBottom: "10px",
+                    }}
+                  >
+                    Datos Importantes:
+                  </strong>
+                  <span style={styles.infoValue}>
+                    {detalleSeleccionado.ocurrencia_descripcion ||
+                      "Sin descripción detallada."}
+                  </span>
+                </div>
+
+                {/* 7. ADJUNTOS */}
+                <div
+                  style={{
+                    gridColumn: "span 2",
+                    padding: "16px",
+                    backgroundColor: "#ffffff",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "12px",
+                  }}
+                >
+                  <strong
+                    style={{
+                      color: "#024885",
+                      fontSize: "13px",
+                      display: "block",
+                      marginBottom: "10px",
+                    }}
+                  >
+                    Adjuntos
+                  </strong>
+
+                  {(() => {
+                    const fotosArray = extraerFotos(detalleSeleccionado);
+                    if (fotosArray.length === 0) {
+                      return (
+                        <span
+                          style={{
+                            fontSize: "12px",
+                            color: "#94a3b8",
+                            fontStyle: "italic",
+                          }}
+                        >
+                          No hay archivos adjuntos registrados para esta ocurrencia.
+                        </span>
+                      );
+                    }
+
+                    return (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+                        {fotosArray.map((urlFoto, idx) => (
+                          <div
+                            key={idx}
+                            style={{ position: "relative", display: "inline-block" }}
+                          >
                             <a
-                              href={urlFotoFinal}
+                              href={urlFoto}
                               target="_blank"
                               rel="noopener noreferrer"
                               style={{
                                 display: "inline-flex",
                                 alignItems: "center",
-                                gap: "6px",
-                                padding: "6px 12px",
-                                backgroundColor: "#f1f5f9",
+                                gap: "8px",
+                                padding: "8px 14px",
+                                backgroundColor: "#f8fafc",
                                 border: "1px solid #cbd5e1",
-                                borderRadius: "6px",
-                                color: MJM_BLUE,
+                                borderRadius: "8px",
+                                color: "#024885",
                                 fontSize: "12px",
                                 fontWeight: "600",
                                 textDecoration: "none",
@@ -1380,7 +2171,9 @@ export default function ReportesWebScreen() {
                               }}
                               className="link-evidencia-foto"
                             >
-                              <span>📷 Ver Foto {idx + 1}</span>
+                              <Ionicons name="camera-outline" size={14} color="#024885" />
+                              <span>Ver Foto {idx + 1}</span>
+                              <Ionicons name="open-outline" size={12} color="#64748b" />
                             </a>
 
                             <div
@@ -1388,48 +2181,35 @@ export default function ReportesWebScreen() {
                               style={{
                                 display: "none",
                                 position: "absolute",
-                                bottom: "105%",
+                                bottom: "115%",
                                 left: "50%",
                                 transform: "translateX(-50%)",
-                                padding: "4px",
-                                background: "#fff",
+                                padding: "6px",
+                                background: "#ffffff",
                                 border: "1px solid #cbd5e1",
-                                borderRadius: "6px",
-                                boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
+                                borderRadius: "10px",
+                                boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.2)",
                                 zIndex: 100,
-                                width: "130px",
-                                height: "130px",
+                                width: "140px",
+                                height: "140px",
                               }}
                             >
                               <img
-                                src={urlFotoFinal}
-                                style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "4px" }}
+                                src={urlFoto}
+                                style={{
+                                  width: "100%",
+                                  height: "100%",
+                                  objectFit: "cover",
+                                  borderRadius: "6px",
+                                }}
                                 alt={`Preview ${idx + 1}`}
                               />
                             </div>
                           </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })()}
-
-              <div style={{ marginTop: "16px" }}>
-                <strong style={styles.sectionTitle}>Descripción / Suceso:</strong>
-                <div
-                  style={{
-                    ...styles.descBox,
-                    width: "100%",
-                    padding: "12px",
-                    fontSize: "13px",
-                    color: "#1e293b",
-                    boxSizing: "border-box",
-                    whiteSpace: "pre-line",
-                  }}
-                >
-                  {detalleSeleccionado.ocurrencia_descripcion ||
-                    "Sin descripción detallada."}
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             </div>
@@ -1438,417 +2218,1191 @@ export default function ReportesWebScreen() {
       )}
 
       {/* MODAL EDICIÓN */}
-      {registroEditar && !esModalidad139Bloqueada(registroEditar) && (
+      {registroEditar && (
         <div
-          style={styles.overlay}
+          style={{
+            ...styles.overlay,
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+          }}
           onClick={() => {
-            if (!guardandoEdicion) setRegistroEditar(null);
+            if (!saving) setRegistroEditar(null);
           }}
         >
           <div
-            key={registroEditar.id_ocurrencia}
             style={{
               ...styles.modalDetail,
-              maxWidth: "1260px",
-              width: "95%",
-              height: "78vh",
+              width: "min(calc(100vw - 265px), 1750px)",
+              minWidth: "900px",
+              height: "92vh",
+              marginLeft: "250px",
+              marginRight: "1px",
               display: "flex",
               flexDirection: "column",
+              backgroundColor: "#f8fafc",
+              borderRadius: "8px",
+              overflow: "hidden",
+              padding: 0,
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: "flex", gap: "15px", flex: 1, overflow: "hidden", padding: "12px" }}>
-              {/* COLUMNA 1 */}
-              <div style={{ flex: 1, minWidth: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: "10px" }}>
-                <div style={{ padding: "12px", backgroundColor: "#f8fafc", borderRadius: "4px", border: "1px solid #e2e8f0" }}>
-                  <div
-                    style={{
-                      fontSize: "12px",
-                      color: MJM_BLUE,
-                      fontWeight: "700",
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                    }}
-                    title={registroEditar.modalidad_nombre ?? ""}
-                  >
-                    {registroEditar.modalidad_nombre ?? ""}
-                  </div>
+            {/* Cabecera */}
+            <div
+              style={{
+                padding: "12px 20px",
+                backgroundColor: "#024885",
+                color: "#fff",
+                fontWeight: "bold",
+                fontSize: "14px",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <span>TIPIFICAR REGISTRO DE OCURRENCIA</span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!saving) setRegistroEditar(null);
+                }}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  color: "#fff",
+                  fontSize: "16px",
+                  cursor: "pointer",
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* 4 VENTANAS */}
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(4, minmax(260px, 1fr))",
+                gap: "16px",
+                flex: 1,
+                overflowY: "auto",
+                padding: "15px",
+              }}
+            >
+              {/* VENTANA 1: DATOS IMPORTANTES + FOTOS */}
+              <div
+                style={{
+                  backgroundColor: "#fff",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "8px",
+                  padding: "15px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "12px",
+                  boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
+                  overflowY: "auto",
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: "13px",
+                    color: "#024885",
+                    fontWeight: "bold",
+                    borderBottom: "2px solid #e2e8f0",
+                    paddingBottom: "6px",
+                  }}
+                >
+                  1. DATOS IMPORTANTES
                 </div>
 
-                {[
-                  { label: "N° de Ocurrencia:", value: `${registroEditar.codigo_seguimiento ?? ""}-SGS-GSC` },
-                  { label: "Apellidos y Nombres:", value: `${registroEditar.persona_nombre_completo ?? ""} - ${registroEditar.persona_dni ?? ""}` },
-                  { label: "Origen:", value: `${registroEditar.origen_descripcion ?? ""}` },
-                  { label: "Tipo Patrullaje:", value: `${registroEditar.tipo_patrullaje_nombre ?? ""}` },
-                  {
-                    label: "Unidad:",
-                    value: Array.isArray(registroEditar.vehiculos)
-                      ? registroEditar.vehiculos.join(", ") || "---"
-                      : registroEditar.placa_con_tipo ?? "",
-                  },
-                  { label: "Efectivo PNP:", value: `${registroEditar.pnp_nombre_completo ?? ""}` },
-                ].map((item, idx) => (
-                  <div key={idx} style={{ padding: "12px", border: "1px solid #e2e8f0", borderRadius: "4px", backgroundColor: "#f8fafc" }}>
-                    <div style={{ fontSize: "12px", color: "#64748b" }}>{item.label}</div>
-                    <div style={{ fontSize: "13px", fontWeight: "600", wordBreak: "break-word" }}>{item.value}</div>
-                  </div>
-                ))}
+                <div>
+                  <label style={{ fontSize: "11px", color: "#024885", fontWeight: "bold" }}>
+                    DESCRIPCIÓN DE LA OCURRENCIA
+                  </label>
+                  <textarea
+                    readOnly
+                    style={{
+                      width: "100%",
+                      padding: "6px",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: "4px",
+                      boxSizing: "border-box",
+                      textTransform: "uppercase",
+                      fontSize: "11px",
+                      resize: "none",
+                      height: "280px",
+                      marginTop: "4px",
+                      backgroundColor: "#ffffff",
+                      color: "#334155",
+                      cursor: "text",
+                      outline: "none",
+                    }}
+                    value={registroEditar.ocurrencia_descripcion ?? ""}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: "11px", color: "#024885", fontWeight: "bold" }}>
+                    DIRECCIÓN
+                  </label>
+                  <input
+                    type="text"
+                    disabled
+                    style={{
+                      width: "100%",
+                      padding: "6px",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: "4px",
+                      boxSizing: "border-box",
+                      marginTop: "4px",
+                      textTransform: "uppercase",
+                      fontSize: "11px",
+                      backgroundColor: "#f1f5f9",
+                      color: "#64748b",
+                      cursor: "not-allowed",
+                    }}
+                    value={registroEditar?.nombre_lugar ?? ""}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: "11px", color: "#024885", fontWeight: "bold" }}>
+                    REFERENCIA
+                  </label>
+                  <textarea
+                    disabled
+                    style={{
+                      width: "100%",
+                      padding: "6px",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: "4px",
+                      boxSizing: "border-box",
+                      marginTop: "4px",
+                      textTransform: "uppercase",
+                      fontSize: "11px",
+                      resize: "none",
+                      height: "70px",
+                      backgroundColor: "#f1f5f9",
+                      color: "#64748b",
+                      cursor: "not-allowed",
+                    }}
+                    value={registroEditar?.referencia ?? ""}
+                  />
+                </div>
+
+                <div>
+                  <label
+                    style={{
+                      fontSize: "11px",
+                      color: "#024885",
+                      fontWeight: "bold",
+                      display: "block",
+                      marginBottom: "6px",
+                    }}
+                  >
+                    FOTOS ADJUNTAS
+                  </label>
+                  {(() => {
+                    const fotosArray = extraerFotos(registroEditar);
+                    if (fotosArray.length === 0) {
+                      return (
+                        <span style={{ fontSize: "11px", color: "#94a3b8", fontStyle: "italic" }}>
+                          Sin fotos adjuntas
+                        </span>
+                      );
+                    }
+                    return (
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "repeat(2, 1fr)",
+                          gap: "8px",
+                        }}
+                      >
+                        {fotosArray.map((urlFoto, index) => (
+                          <div
+                            key={index}
+                            style={{
+                              position: "relative",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              padding: "8px",
+                              backgroundColor: "#f8fafc",
+                              border: "1px solid #cbd5e1",
+                              borderRadius: "6px",
+                            }}
+                          >
+                            <a
+                              href={urlFoto}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{
+                                fontSize: "10px",
+                                fontWeight: "600",
+                                color: "#024885",
+                                textDecoration: "none",
+                                cursor: "pointer",
+                              }}
+                              className="link-evidencia-edicion"
+                            >
+                              Ver Foto N° {index + 1}
+                            </a>
+
+                            <div
+                              className="tooltip-miniatura-edicion"
+                              style={{
+                                display: "none",
+                                position: "absolute",
+                                bottom: "115%",
+                                left: "50%",
+                                transform: "translateX(-50%)",
+                                padding: "4px",
+                                background: "#fff",
+                                border: "1px solid #cbd5e1",
+                                borderRadius: "6px",
+                                boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
+                                zIndex: 100,
+                                width: "90px",
+                                height: "90px",
+                              }}
+                            >
+                              <img
+                                src={urlFoto}
+                                style={{
+                                  width: "100%",
+                                  height: "100%",
+                                  objectFit: "cover",
+                                  borderRadius: "4px",
+                                }}
+                                alt={`Preview ${index + 1}`}
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </div>
               </div>
 
-              {/* COLUMNA 2 */}
-              <div style={{ flex: 1, minWidth: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: "10px" }}>
-                <div style={{ padding: "12px", border: "1px solid #e2e8f0", borderRadius: "4px", backgroundColor: "#fff" }}>
-                  <div style={{ fontSize: "10px", color: MJM_BLUE, marginBottom: "4px", fontWeight: "bold" }}>
-                    FECHA DEL EVENTO
+              {/* VENTANA 2: MODALIDAD Y CAMPOS SIPCOP */}
+              <div
+                style={{
+                  backgroundColor: "#fff",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "8px",
+                  padding: "15px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "16px",
+                  boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
+                  width: "100%",
+                  boxSizing: "border-box",
+                  overflowY: "auto",
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: "13px",
+                    textAlign: "center",
+                    color: "#024885",
+                    fontWeight: "bold",
+                    borderBottom: "2px solid #e2e8f0",
+                    paddingBottom: "6px",
+                  }}
+                >
+                  2. MODALIDAD
+                </div>
+
+                <div style={{ width: "100%", minWidth: 0 }}>
+                  <div
+                    style={{ position: "relative", zIndex: 99999, width: "100%" }}
+                    onTouchStart={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                  >
+                    <Dropdown
+                      containerStyle={dropdownStyles.dropdownContainer}
+                      itemTextStyle={dropdownStyles.itemText}
+                      itemContainerStyle={dropdownStyles.itemContainer}
+                      selectedTextProps={{ numberOfLines: 1 }}
+                      selectedTextStyle={dropdownStyles.selectedText}
+                      style={[
+                        dropdownStyles.dropdown,
+                        {
+                          borderColor: registroEditar?.id_modalidad
+                            ? "#024885"
+                            : "#cbd5e1",
+                          borderWidth: registroEditar?.id_modalidad ? 1.5 : 1,
+                        },
+                      ]}
+                      data={listaUbicaciones}
+                      value={registroEditar?.id_modalidad ?? ""}
+                      labelField="label"
+                      valueField="value"
+                      placeholder="SELECCIONE UNA MODALIDAD..."
+                      placeholderStyle={{ color: "#666", fontSize: 12 }}
+                      search
+                      searchPlaceholder="Buscar modalidad..."
+                      maxHeight={160}
+                      searchQuery={filtroModalidadOptimizado}
+                      onChange={(item) => {
+                        const selectedId = item.value ?? item.id;
+                        const selectedLabel = String(
+                          item.label ?? item.nombre ?? ""
+                        ).toUpperCase();
+                        setRegistroEditar((prev: any) =>
+                          prev
+                            ? {
+                                ...prev,
+                                id_modalidad: selectedId,
+                                modalidad_nombre: selectedLabel,
+                              }
+                            : null
+                        );
+                      }}
+                      activeColor="#E3F2FD"
+                      flatListProps={{
+                        nestedScrollEnabled: true,
+                        keyboardShouldPersistTaps: "handled",
+                        initialNumToRender: 15,
+                        maxToRenderPerBatch: 15,
+                        windowSize: 5,
+                        style: { maxHeight: 140 },
+                      }}
+                      inputSearchStyle={dropdownStyles.inputSearch}
+                      showsVerticalScrollIndicator={false}
+                      autoScroll={false}
+                    />
                   </div>
-                  <input
-                    type="date"
-                    max={hoyLocal}
-                    value={registroEditar.fecha_evento ? registroEditar.fecha_evento.split("T")[0] : ""}
-                    onChange={(e) => {
-                      const fechaSeleccionada = e.target.value;
-                      if (fechaSeleccionada > hoyLocal) {
-                        alert("No puedes seleccionar una fecha posterior al día de hoy.");
-                        return;
-                      }
-                      setRegistroEditar((prev) =>
-                        prev ? { ...prev, fecha_evento: fechaSeleccionada } : null
-                      );
-                    }}
-                    style={{ width: "100%", padding: "8px", border: "1px solid #cbd5e1", borderRadius: "4px", boxSizing: "border-box" }}
-                  />
                 </div>
 
                 <div
                   style={{
-                    padding: "12px",
-                    border: "1px solid #e2e8f0",
-                    borderRadius: "4px",
-                    backgroundColor: "#fff",
+                    fontSize: "13px",
+                    textAlign: "center",
+                    color: "#024885",
+                    fontWeight: "bold",
+                    borderBottom: "2px solid #e2e8f0",
+                    paddingBottom: "6px",
                   }}
                 >
-                  <div
-                    style={{
-                      fontSize: "10px",
-                      color: MJM_BLUE,
-                      marginBottom: "6px",
-                      fontWeight: "bold",
-                    }}
-                  >
-                    TURNO
-                  </div>
-
-                  <div style={{ display: "flex", gap: "8px" }}>
-                    {[
-                      { label: "M", title: "Mañana", value: "M" },
-                      { label: "T", title: "Tarde", value: "T" },
-                      { label: "N", title: "Noche", value: "N" },
-                    ].map((item) => {
-                      const activo = registroEditar.turno === item.value;
-                      return (
-                        <button
-                          key={item.value}
-                          type="button"
-                          title={item.title}
-                          onClick={() =>
-                            setRegistroEditar((prev) =>
-                              prev ? { ...prev, turno: item.value } : null
-                            )
-                          }
-                          style={{
-                            flex: 1,
-                            padding: "8px 0",
-                            borderRadius: "4px",
-                            border: `1.5px solid ${activo ? MJM_BLUE : "#cbd5e1"}`,
-                            backgroundColor: activo ? MJM_BLUE : "#f8fafc",
-                            color: activo ? "#ffffff" : MJM_BLUE,
-                            fontWeight: "bold",
-                            fontSize: "13px",
-                            cursor: "pointer",
-                          }}
-                        >
-                          {item.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  3. CAMPOS SIPCOP
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                  {(["hora_alerta", "hora_llegada", "hora_repliegue"] as const).map((campo) => (
-                    <div key={campo} style={{ padding: "10px", border: "1px solid #e2e8f0", borderRadius: "4px", backgroundColor: "#fff" }}>
-                      <div style={{ fontSize: "11px", color: MJM_BLUE, marginBottom: "4px", fontWeight: "bold" }}>
-                        {campo.replace("_", " ").toUpperCase()}
-                      </div>
-                      <input
-                        type="time"
-                        style={{ border: "1px solid #cbd5e1", borderRadius: "4px", padding: "4px", width: "100%", boxSizing: "border-box" }}
-                        value={String(registroEditar[campo] ?? "").slice(0, 5)}
-                        onChange={(e) =>
-                          setRegistroEditar((prev) =>
-                            prev ? { ...prev, [campo]: e.target.value } : null
-                          )
-                        }
-                      />
-                    </div>
-                  ))}
-                </div>
+                {/* RESULTADO */}
+                <div style={{ width: "100%", minWidth: 0 }}>
+                  <label style={styles.subFieldLabel}>RESULTADO:</label>
+                  <div style={styles.mosaicGrid2}>
+                    {listaResultados.map((item: any) => {
+                      const val = item.value ?? item.id ?? item;
+                      const label = String(item.label ?? item.nombre ?? item).toUpperCase();
+                      const seleccionado =
+                        (registroEditar?.id_resultado !== undefined &&
+                          registroEditar?.id_resultado !== null &&
+                          String(registroEditar.id_resultado).trim() ===
+                            String(val).trim()) ||
+                        (registroEditar?.resultado_des &&
+                          String(registroEditar.resultado_des)
+                            .trim()
+                            .toUpperCase() === label);
 
-                {horasEdicionInvalidas && (
-                  <div
-                    style={{
-                      backgroundColor: "#FFF5F5",
-                      borderLeft: "4px solid #D32F2F",
-                      padding: "12px",
-                      borderRadius: "4px",
-                      border: "1px solid #f5c6cb",
-                    }}
-                  >
-                    <div style={{ color: "#D32F2F", fontSize: "12px", fontWeight: "bold" }}>
-                      Error en secuencia o rango de tiempo
-                    </div>
-                    <div style={{ color: "#555", fontSize: "11px", marginTop: "2px" }}>
-                      Secuencia: Alerta ➔ Llegada ➔ Repliegue (máximo 12 horas en total).
-                    </div>
-                  </div>
-                )}
-
-                <div style={{ padding: "12px", border: "1px solid #e2e8f0", borderRadius: "4px", backgroundColor: "#fff", flex: 1, display: "flex", flexDirection: "column" }}>
-                  <div style={{ fontSize: "12px", color: MJM_BLUE, marginBottom: "4px", fontWeight: "bold" }}>
-                    DIRECCIÓN
-                  </div>
-                  <div style={{ position: "relative", width: "100%", marginBottom: "8px" }}>
-                    <input
-                      type="text"
-                      placeholder="Haga clic para seleccionar o escribir..."
-                      value={mostrarDesplegable ? filtroTexto : registroEditar.nombre_lugar ?? ""}
-                      onFocus={() => {
-                        setFiltroTexto("");
-                        setMostrarDesplegable(true);
-                      }}
-                      onChange={(e) => {
-                        setFiltroTexto(e.target.value);
-                        if (!mostrarDesplegable) setMostrarDesplegable(true);
-                      }}
-                      onBlur={() => setTimeout(() => setMostrarDesplegable(false), 200)}
-                      style={{ width: "100%", padding: "8px 30px 8px 10px", border: "1px solid #cbd5e1", borderRadius: "4px", backgroundColor: "#fff", boxSizing: "border-box", fontSize: "14px", cursor: "pointer" }}
-                    />
-                    <span style={{ position: "absolute", right: "10px", top: "50%", transform: "translateY(-50%)", pointerEvents: "none", color: "#64748b", fontSize: "12px" }}>
-                      ▼
-                    </span>
-
-                    {mostrarDesplegable && (
-                      <div style={{ position: "absolute", top: "100%", left: 0, right: 0, maxHeight: "200px", overflowY: "auto", backgroundColor: "#ffffff", border: "1px solid #cbd5e1", borderRadius: "0 0 6px 6px", boxShadow: "0px 4px 12px rgba(0, 0, 0, 0.1)", zIndex: 1000, marginTop: "2px" }}>
-                        {ubicacionesFiltradas.length > 0 ? (
-                          ubicacionesFiltradas.map((lugar, index) => (
-                            <div
-                              key={lugar.value || index}
-                              onMouseDown={() => {
-                                setRegistroEditar((prev) =>
-                                  prev ? { ...prev, nombre_lugar: lugar.label, value: lugar.value } : null
-                                );
-                                setMostrarDesplegable(false);
-                              }}
-                              style={{ padding: "10px 12px", cursor: "pointer", borderBottom: "1px solid #f1f5f9", fontSize: "13px", color: "#334155" }}
-                              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "#f8fafc")}
-                              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "#ffffff")}
-                            >
-                              {lugar.label}
-                            </div>
-                          ))
-                        ) : (
-                          <div style={{ padding: "10px", color: "#94a3b8", fontSize: "13px", textAlign: "center" }}>
-                            No se encontraron ubicaciones
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  <div style={{ fontSize: "12px", color: MJM_BLUE, marginBottom: "4px", fontWeight: "bold" }}>
-                    REFERENCIA
-                  </div>
-                  <input
-                    style={{ width: "100%", padding: "8px", border: "1px solid #cbd5e1", borderRadius: "4px", boxSizing: "border-box" }}
-                    placeholder="Referencia"
-                    maxLength={300}
-                    value={registroEditar.referencia ?? ""}
-                    onChange={(e) =>
-                      setRegistroEditar((prev) =>
-                        prev ? { ...prev, referencia: e.target.value } : null
-                      )
-                    }
-                  />
-                </div>
-              </div>
-
-              {/* COLUMNA 3 */}
-              <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", border: "1px solid #e2e8f0", borderRadius: "8px", overflow: "hidden", backgroundColor: "#fff" }}>
-                <div style={{ padding: "12px", backgroundColor: "#f1f5f9", fontWeight: "bold", color: MJM_BLUE, fontSize: "12px", borderBottom: "1px solid #e2e8f0", textAlign: "center" }}>
-                  DATOS IMPORTANTES
-                </div>
-                <textarea
-                  style={{ width: "100%", flex: 1, padding: "12px", border: "none", resize: "none", overflowY: "auto", boxSizing: "border-box" }}
-                  maxLength={1500}
-                  value={registroEditar.ocurrencia_descripcion ?? ""}
-                  onChange={(e) =>
-                    setRegistroEditar((prev) =>
-                      prev ? { ...prev, ocurrencia_descripcion: e.target.value } : null
-                    )
-                  }
-                />
-              </div>
-
-              {/* COLUMNA 4: EVIDENCIAS */}
-              <div style={{ width: "280px", minWidth: "260px", display: "flex", flexDirection: "column", border: "1px solid #e2e8f0", borderRadius: "8px", overflow: "hidden", backgroundColor: "#fff" }}>
-                <div style={{ padding: "12px", backgroundColor: "#f1f5f9", fontWeight: "bold", color: MJM_BLUE, fontSize: "12px", borderBottom: "1px solid #e2e8f0", textAlign: "center" }}>
-                  EVIDENCIAS ({(registroEditar.lista_fotos || []).length} / 4)
-                </div>
-
-                <div style={{ padding: "10px", flex: 1, overflowY: "auto" }}>
-                  <input
-                    type="file"
-                    id="fileInputEvidencias"
-                    style={{ display: "none" }}
-                    accept="image/*"
-                    multiple
-                    onChange={handleFileChangeEdicion}
-                  />
-
-                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                    {(registroEditar.lista_fotos || []).map((foto: any, index: number) => {
-                      const urlFoto = obtenerUrlFoto(foto);
                       return (
                         <div
-                          key={index}
-                          style={{
-                            position: "relative",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            padding: "8px",
-                            backgroundColor: "#f8fafc",
-                            border: "1px solid #cbd5e1",
-                            borderRadius: "6px",
-                          }}
+                          key={val}
+                          onClick={() =>
+                            setRegistroEditar((prev: any) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    id_resultado: val,
+                                    resultado_des: label,
+                                  }
+                                : null
+                            )
+                          }
+                          style={styles.mosaicBtn(seleccionado)}
+                          title={label}
                         >
-                          <a
-                            href={urlFoto}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style={{ fontSize: "12px", fontWeight: "600", color: MJM_BLUE, textDecoration: "none", cursor: "pointer" }}
-                            className="link-evidencia-edicion"
-                          >
-                            Ver Foto N° {index + 1}
-                          </a>
-
-                          <div
-                            className="tooltip-miniatura-edicion"
-                            style={{
-                              display: "none",
-                              position: "absolute",
-                              right: "40px",
-                              top: "50%",
-                              transform: "translateY(-50%)",
-                              padding: "4px",
-                              background: "#fff",
-                              border: "1px solid #cbd5e1",
-                              borderRadius: "6px",
-                              boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
-                              zIndex: 100,
-                              width: "90px",
-                              height: "90px",
-                            }}
-                          >
-                            <img src={urlFoto} style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "4px" }} alt={`Preview ${index + 1}`} />
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setRegistroEditar((prev) =>
-                                prev
-                                  ? {
-                                      ...prev,
-                                      lista_fotos: (prev.lista_fotos || []).filter((_, i) => i !== index),
-                                    }
-                                  : null
-                              )
-                            }
-                            style={{ backgroundColor: "rgba(239,68,68,0.9)", color: "#fff", border: "none", borderRadius: "50%", width: "22px", height: "22px", fontSize: "12px", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "bold" }}
-                            title="Eliminar foto"
-                          >
-                            ×
-                          </button>
+                          {label}
                         </div>
                       );
                     })}
+                  </div>
+                </div>
 
-                    {(registroEditar.lista_fotos || []).length < 4 && (
-                      <button
-                        type="button"
-                        disabled={subiendoFotoEdicion}
-                        onClick={() => document.getElementById("fileInputEvidencias")?.click()}
-                        style={{
-                          width: "100%",
-                          padding: "12px",
-                          borderRadius: "6px",
-                          border: "2px dashed #cbd5e1",
-                          backgroundColor: "#f8fafc",
-                          color: "#64748b",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          cursor: subiendoFotoEdicion ? "wait" : "pointer",
-                          fontSize: "12px",
-                          fontWeight: "bold",
-                          gap: "6px",
-                        }}
-                      >
-                        <span style={{ fontSize: "16px" }}>+</span>
-                        {subiendoFotoEdicion
-                          ? "Subiendo foto(s)..."
-                          : `Agregar Foto (${(registroEditar.lista_fotos || []).length}/4)`}
-                      </button>
-                    )}
+                {/* CONSECUENCIA */}
+                <div style={{ width: "100%", minWidth: 0 }}>
+                  <label style={styles.subFieldLabel}>CONSECUENCIA:</label>
+                  <div style={styles.mosaicGrid2}>
+                    {listaConsecuencias.map((item: any) => {
+                      const val = item.value ?? item.id ?? item;
+                      const label = String(item.label ?? item.nombre ?? item).toUpperCase();
+                      const idActual = registroEditar?.id_consecuencia;
+                      const descActual = String(registroEditar?.consecuencia_des ?? "")
+                        .trim()
+                        .toUpperCase();
+                      const seleccionado =
+                        (idActual !== undefined &&
+                          idActual !== null &&
+                          String(idActual).trim() === String(val).trim()) ||
+                        (descActual !== "" && descActual === label);
+
+                      return (
+                        <div
+                          key={val}
+                          onClick={() =>
+                            setRegistroEditar((prev: any) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    id_consecuencia: val,
+                                    consecuencia_des: label,
+                                  }
+                                : null
+                            )
+                          }
+                          style={styles.mosaicBtn(seleccionado)}
+                          title={label}
+                        >
+                          {label}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* LUGAR */}
+                <div style={{ width: "100%", minWidth: 0 }}>
+                  <label style={styles.subFieldLabel}>LUGAR:</label>
+                  <div style={styles.mosaicGrid2}>
+                    {listaUbisipcop.map((item: any) => {
+                      const val = item.value ?? item.id ?? item;
+                      const label = String(item.label ?? item.nombre ?? item).toUpperCase();
+                      const idActual = registroEditar?.id_lugarsip;
+                      const descActual = String(registroEditar?.lugar_des ?? "")
+                        .trim()
+                        .toUpperCase();
+                      const seleccionado =
+                        (idActual !== undefined &&
+                          idActual !== null &&
+                          String(idActual).trim() === String(val).trim()) ||
+                        (descActual !== "" && descActual === label);
+
+                      return (
+                        <div
+                          key={val}
+                          onClick={() =>
+                            setRegistroEditar((prev: any) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    id_lugarsip: val,
+                                    lugar_des: label,
+                                  }
+                                : null
+                            )
+                          }
+                          style={styles.mosaicBtn(seleccionado)}
+                          title={label}
+                        >
+                          {label}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* MEDIO */}
+                <div style={{ width: "100%", minWidth: 0 }}>
+                  <label style={styles.subFieldLabel}>MEDIO:</label>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(3, 1fr)",
+                      gap: "4px",
+                      border: "1px solid #e2e8f0",
+                      padding: "4px",
+                      borderRadius: "4px",
+                      width: "100%",
+                      boxSizing: "border-box",
+                    }}
+                  >
+                    {listaMedios.map((item: any) => {
+                      const val = item.value ?? item.id ?? item;
+                      const label = String(item.label ?? item.nombre ?? item).toUpperCase();
+                      const idActual = registroEditar?.id_medio;
+                      const descActual = String(registroEditar?.medio_des ?? "")
+                        .trim()
+                        .toUpperCase();
+                      const seleccionado =
+                        (idActual !== undefined &&
+                          idActual !== null &&
+                          String(idActual).trim() === String(val).trim()) ||
+                        (descActual !== "" && descActual === label);
+
+                      return (
+                        <div
+                          key={val}
+                          onClick={() =>
+                            setRegistroEditar((prev: any) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    id_medio: val,
+                                    medio_des: label,
+                                  }
+                                : null
+                            )
+                          }
+                          style={styles.mosaicBtn(seleccionado)}
+                          title={label}
+                        >
+                          {label}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
-            </div>
 
-            {/* BOTONES */}
-            <div style={{ padding: "16px 20px", display: "flex", gap: "10px", borderTop: "1px solid #e2e8f0" }}>
-              <button
-                type="button"
-                disabled={guardandoEdicion}
-                style={{ flex: 1, padding: "10px", backgroundColor: "#e2e8f0", border: "none", borderRadius: "4px", cursor: "pointer", fontWeight: "600", color: "#334155" }}
-                onClick={() => setRegistroEditar(null)}
-              >
-                Cancelar
-              </button>
-
-              <button
-                type="button"
-                disabled={horasEdicionInvalidas || guardandoEdicion || subiendoFotoEdicion}
+              {/* VENTANA 3: INVOLUCRADOS */}
+              <div
                 style={{
-                  flex: 1,
-                  padding: "10px",
-                  backgroundColor:
-                    horasEdicionInvalidas || subiendoFotoEdicion ? "#94a3b8" : MJM_BLUE,
-                  color: "#fff",
-                  border: "none",
-                  borderRadius: "6px",
-                  cursor:
-                    horasEdicionInvalidas || subiendoFotoEdicion
-                      ? "not-allowed"
-                      : "pointer",
-                  fontWeight: "bold",
+                  backgroundColor: "#fff",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "8px",
+                  padding: "15px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "20px",
+                  boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
+                  overflowY: "auto",
                 }}
-                onClick={() => setModalConfirmacionOpen(true)}
               >
-                {guardandoEdicion ? "Guardando..." : "Actualizar cambios"}
-              </button>
+                <div
+                  style={{
+                    fontSize: "13px",
+                    color: "#024885",
+                    fontWeight: "bold",
+                    borderBottom: "2px solid #e2e8f0",
+                    paddingBottom: "6px",
+                  }}
+                >
+                  4. INVOLUCRADOS
+                </div>
+
+                <div>
+                  <label style={styles.subFieldLabel}>¿IDENTIFICADO?</label>
+                  <div style={styles.mosaicGrid2}>
+                    {[
+                      { id: "IDENTIFICADO", label: "IDENTIFICADO" },
+                      { id: "NO_IDENTIFICADO", label: "NO IDENTIFICADO" },
+                    ].map((item) => {
+                      const tieneRegistros =
+                        (registroEditar?.victimas?.length || 0) > 0 ||
+                        (registroEditar?.agresores?.length || 0) > 0;
+                      const estadoBruto = String(registroEditar?.identificado || "")
+                        .trim()
+                        .toUpperCase();
+                      const esIdentificadoReal =
+                        tieneRegistros ||
+                        estadoBruto === "IDENTIFICADO" ||
+                        estadoBruto === "1" ||
+                        estadoBruto === "TRUE";
+                      const estadoActual = esIdentificadoReal
+                        ? "IDENTIFICADO"
+                        : "NO_IDENTIFICADO";
+                      const seleccionado = estadoActual === item.id;
+
+                      return (
+                        <div
+                          key={item.id}
+                          onClick={() => {
+                            if (tieneRegistros && item.id === "NO_IDENTIFICADO")
+                              return;
+                            setRegistroEditar((prev: any) => ({
+                              ...(prev || {}),
+                              identificado: item.id,
+                              ...(item.id === "NO_IDENTIFICADO" && {
+                                victimas: [],
+                                agresores: [],
+                              }),
+                            }));
+                          }}
+                          style={{
+                            ...styles.mosaicBtn(seleccionado),
+                            cursor:
+                              tieneRegistros && item.id === "NO_IDENTIFICADO"
+                                ? "not-allowed"
+                                : "pointer",
+                            opacity:
+                              tieneRegistros && item.id === "NO_IDENTIFICADO"
+                                ? 0.6
+                                : 1,
+                          }}
+                        >
+                          {item.label}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {(() => {
+                  const tieneRegistros =
+                    (registroEditar?.victimas?.length || 0) > 0 ||
+                    (registroEditar?.agresores?.length || 0) > 0;
+                  const estadoBruto = String(registroEditar?.identificado || "")
+                    .trim()
+                    .toUpperCase();
+                  const mostrarSeccion =
+                    tieneRegistros ||
+                    estadoBruto === "IDENTIFICADO" ||
+                    estadoBruto === "1" ||
+                    estadoBruto === "TRUE";
+
+                  if (!mostrarSeccion) return null;
+
+                  return (
+                    <>
+                      {/* VÍCTIMAS */}
+                      <div
+                        style={{
+                          borderTop: "2px solid #e2e8f0",
+                          paddingTop: "10px",
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            marginBottom: "8px",
+                          }}
+                        >
+                          <label
+                            style={{
+                              fontSize: "11px",
+                              color: "#024885",
+                              fontWeight: "bold",
+                            }}
+                          >
+                            VÍCTIMA(S) ({(registroEditar?.victimas || []).length}/5)
+                          </label>
+                          {(registroEditar?.victimas || []).length < 5 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRegistroEditar((prev: any) => ({
+                                  ...prev,
+                                  identificado: "IDENTIFICADO",
+                                  victimas: [
+                                    ...(prev?.victimas || []),
+                                    {
+                                      nombre_victima: "",
+                                      placa_victima: "",
+                                      edad: "",
+                                      id_relacion_v: 2,
+                                    },
+                                  ],
+                                }))
+                              }
+                              style={styles.btnAddSmall}
+                            >
+                              ➕ Agregar Víctima
+                            </button>
+                          )}
+                        </div>
+
+                        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                          {(registroEditar?.victimas || []).map(
+                            (victima: any, index: number) => {
+                              const nombreVictimaVal = String(
+                                victima?.nombre_victima ??
+                                  victima?.nombre ??
+                                  victima?.nombres ??
+                                  ""
+                              );
+                              const placaVictimaVal = String(
+                                victima?.placa_victima ?? victima?.placa ?? ""
+                              );
+                              const edadVal = String(victima?.edad ?? "");
+                              const relacionVal =
+                                victima?.id_relacion_v ?? victima?.relacion ?? 2;
+
+                              return (
+                                <div
+                                  key={`victima-${victima?.id_detalle_victima ?? index}`}
+                                  style={styles.involucradoCard}
+                                >
+                                  <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                                    <input
+                                      type="text"
+                                      placeholder="NOMBRE VÍCTIMA O DNI"
+                                      style={styles.inputMini(2)}
+                                      value={nombreVictimaVal}
+                                      onChange={(e) => {
+                                        const val = e.target.value.toUpperCase();
+                                        setRegistroEditar((prev: any) => {
+                                          const nuevas = [...(prev.victimas || [])];
+                                          nuevas[index] = { ...nuevas[index], nombre_victima: val };
+                                          return {
+                                            ...prev,
+                                            identificado: "IDENTIFICADO",
+                                            victimas: nuevas,
+                                          };
+                                        });
+                                      }}
+                                    />
+                                    <input
+                                      type="text"
+                                      placeholder="PLACA"
+                                      style={styles.inputMini(1)}
+                                      value={placaVictimaVal}
+                                      onChange={(e) => {
+                                        const val = e.target.value.toUpperCase();
+                                        setRegistroEditar((prev: any) => {
+                                          const nuevas = [...(prev.victimas || [])];
+                                          nuevas[index] = { ...nuevas[index], placa_victima: val };
+                                          return {
+                                            ...prev,
+                                            identificado: "IDENTIFICADO",
+                                            victimas: nuevas,
+                                          };
+                                        });
+                                      }}
+                                    />
+                                    <input
+                                      type="text"
+                                      inputMode="numeric"
+                                      placeholder="EDAD"
+                                      style={styles.inputEdad}
+                                      value={edadVal}
+                                      onChange={(e) => {
+                                        const val = e.target.value.replace(/\D/g, "").slice(0, 3);
+                                        setRegistroEditar((prev: any) => {
+                                          const nuevas = [...(prev.victimas || [])];
+                                          nuevas[index] = { ...nuevas[index], edad: val };
+                                          return {
+                                            ...prev,
+                                            identificado: "IDENTIFICADO",
+                                            victimas: nuevas,
+                                          };
+                                        });
+                                      }}
+                                    />
+                                    <button
+                                      type="button"
+                                      title="Eliminar víctima"
+                                      onClick={() =>
+                                        setRegistroEditar((prev: any) => ({
+                                          ...prev,
+                                          victimas: (prev.victimas || []).filter(
+                                            (_: any, i: number) => i !== index
+                                          ),
+                                        }))
+                                      }
+                                      style={styles.btnDeleteMini}
+                                    >
+                                      ✕
+                                    </button>
+                                  </div>
+
+                                  <div>
+                                    <span style={{ fontSize: "9px", color: "#64748b", fontWeight: "bold" }}>
+                                      RELACIÓN CON EL AGRESOR:
+                                    </span>
+                                    <select
+                                      style={{
+                                        width: "100%",
+                                        padding: "5px",
+                                        fontSize: "10px",
+                                        border: "1px solid #cbd5e1",
+                                        borderRadius: "4px",
+                                        backgroundColor: "#fff",
+                                        textTransform: "uppercase",
+                                        boxSizing: "border-box",
+                                        marginTop: "2px",
+                                      }}
+                                      value={relacionVal ?? 2}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        setRegistroEditar((prev: any) => {
+                                          const nuevas = [...(prev.victimas || [])];
+                                          nuevas[index] = { ...nuevas[index], id_relacion_v: val };
+                                          return {
+                                            ...prev,
+                                            identificado: "IDENTIFICADO",
+                                            victimas: nuevas,
+                                          };
+                                        });
+                                      }}
+                                    >
+                                      {listaRelaciones.map((itemRel: any, idxRel: number) => {
+                                        const valRel = itemRel.value ?? itemRel.id ?? itemRel;
+                                        const labelRel = String(
+                                          itemRel.label ?? itemRel.nombre ?? itemRel
+                                        ).toUpperCase();
+                                        return (
+                                          <option key={`rel-vic-${valRel}-${idxRel}`} value={valRel}>
+                                            {labelRel}
+                                          </option>
+                                        );
+                                      })}
+                                    </select>
+                                  </div>
+                                </div>
+                              );
+                            }
+                          )}
+                        </div>
+                      </div>
+
+                      {/* AGRESORES */}
+                      <div
+                        style={{
+                          borderTop: "2px solid #e2e8f0",
+                          paddingTop: "10px",
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            marginBottom: "8px",
+                          }}
+                        >
+                          <label
+                            style={{
+                              fontSize: "11px",
+                              color: "#024885",
+                              fontWeight: "bold",
+                            }}
+                          >
+                            AGRESOR(ES) ({(registroEditar?.agresores || []).length}/5)
+                          </label>
+                          {(registroEditar?.agresores || []).length < 5 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRegistroEditar((prev: any) => ({
+                                  ...prev,
+                                  identificado: "IDENTIFICADO",
+                                  agresores: [
+                                    ...(prev?.agresores || []),
+                                    { nombre_agresor: "", placa_agresor: "", edad: "" },
+                                  ],
+                                }))
+                              }
+                              style={styles.btnAddSmall}
+                            >
+                              ➕ Agregar Agresor
+                            </button>
+                          )}
+                        </div>
+
+                        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                          {(registroEditar?.agresores || []).map(
+                            (agresor: any, index: number) => {
+                              const nombreAgresorVal = String(
+                                agresor?.nombre_agresor ??
+                                  agresor?.nombre ??
+                                  agresor?.nombres ??
+                                  ""
+                              );
+                              const placaAgresorVal = String(
+                                agresor?.placa_agresor ?? agresor?.placa ?? ""
+                              );
+                              const edadAgresorVal = String(agresor?.edad ?? "");
+
+                              return (
+                                <div
+                                  key={`agresor-${agresor?.id_detalle_agresor ?? index}`}
+                                  style={styles.involucradoCard}
+                                >
+                                  <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                                    <input
+                                      type="text"
+                                      placeholder="NOMBRE AGRESOR O DNI"
+                                      style={styles.inputMini(2)}
+                                      value={nombreAgresorVal}
+                                      onChange={(e) => {
+                                        const val = e.target.value.toUpperCase();
+                                        setRegistroEditar((prev: any) => {
+                                          const nuevas = [...(prev.agresores || [])];
+                                          nuevas[index] = { ...nuevas[index], nombre_agresor: val };
+                                          return {
+                                            ...prev,
+                                            identificado: "IDENTIFICADO",
+                                            agresores: nuevas,
+                                          };
+                                        });
+                                      }}
+                                    />
+                                    <input
+                                      type="text"
+                                      placeholder="PLACA"
+                                      style={styles.inputMini(1)}
+                                      value={placaAgresorVal}
+                                      onChange={(e) => {
+                                        const val = e.target.value.toUpperCase();
+                                        setRegistroEditar((prev: any) => {
+                                          const nuevas = [...(prev.agresores || [])];
+                                          nuevas[index] = { ...nuevas[index], placa_agresor: val };
+                                          return {
+                                            ...prev,
+                                            identificado: "IDENTIFICADO",
+                                            agresores: nuevas,
+                                          };
+                                        });
+                                      }}
+                                    />
+                                    <input
+                                      type="text"
+                                      inputMode="numeric"
+                                      placeholder="EDAD"
+                                      style={styles.inputEdad}
+                                      value={edadAgresorVal}
+                                      onChange={(e) => {
+                                        const val = e.target.value.replace(/\D/g, "").slice(0, 3);
+                                        setRegistroEditar((prev: any) => {
+                                          const nuevas = [...(prev.agresores || [])];
+                                          nuevas[index] = { ...nuevas[index], edad: val };
+                                          return {
+                                            ...prev,
+                                            identificado: "IDENTIFICADO",
+                                            agresores: nuevas,
+                                          };
+                                        });
+                                      }}
+                                    />
+                                    <button
+                                      type="button"
+                                      title="Eliminar agresor"
+                                      onClick={() =>
+                                        setRegistroEditar((prev: any) => ({
+                                          ...prev,
+                                          agresores: (prev.agresores || []).filter(
+                                            (_: any, i: number) => i !== index
+                                          ),
+                                        }))
+                                      }
+                                      style={styles.btnDeleteMini}
+                                    >
+                                      ✕
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            }
+                          )}
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+
+              {/* VENTANA 4: RESULTADO FINAL Y ESTADO */}
+              <div
+                style={{
+                  backgroundColor: "#fff",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "8px",
+                  padding: "15px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "24px",
+                  boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
+                  overflowY: "auto",
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: "13px",
+                    color: "#024885",
+                    fontWeight: "bold",
+                    borderBottom: "2px solid #e2e8f0",
+                    paddingBottom: "6px",
+                  }}
+                >
+                  5. CLASIFICACIÓN Y CIERRE
+                </div>
+
+                {/* CONTRA EL PATRIMONIO */}
+                <div>
+                  <label style={styles.subFieldLabel}>CONTRA EL PATRIMONIO</label>
+                  <div style={styles.mosaicGrid2}>
+                    {listaPatrimonio.map((item) => {
+                      const label = item.nombre.toUpperCase();
+                      const valorActual = String(registroEditar?.patrimonio_real ?? "")
+                        .trim()
+                        .toUpperCase();
+                      const seleccionado =
+                        valorActual === label || valorActual === String(item.id);
+                      return (
+                        <div
+                          key={item.id}
+                          onClick={() =>
+                            setRegistroEditar((prev: any) => ({
+                              ...(prev || {}),
+                              patrimonio_real: label,
+                            }))
+                          }
+                          style={styles.mosaicBtn(seleccionado)}
+                        >
+                          {label}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* ARRESTO */}
+                <div>
+                  <label style={styles.subFieldLabel}>ARRESTO</label>
+                  <div style={styles.mosaicGrid2}>
+                    {listaArrestos.map((item) => {
+                      const label = item.nombre.toUpperCase();
+                      const valorActual = String(registroEditar?.arresto_ciudadano ?? "")
+                        .trim()
+                        .toUpperCase();
+                      const seleccionado = valorActual === label;
+                      return (
+                        <div
+                          key={item.id}
+                          onClick={() =>
+                            setRegistroEditar((prev: any) => ({
+                              ...(prev || {}),
+                              arresto_ciudadano: label,
+                            }))
+                          }
+                          style={styles.mosaicBtn(seleccionado)}
+                        >
+                          {label}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* ESTADO */}
+                <div>
+                  <label style={styles.subFieldLabel}>ESTADO</label>
+                  <div style={styles.mosaicGrid2}>
+                    {listaEstados.map((item) => {
+                      const label = item.nombre.toUpperCase();
+                      const valorActual = String(registroEditar?.estado ?? "")
+                        .trim()
+                        .toUpperCase();
+                      const seleccionado =
+                        valorActual === label || valorActual === String(item.id);
+                      return (
+                        <div
+                          key={item.id}
+                          onClick={() =>
+                            setRegistroEditar((prev: any) => ({
+                              ...(prev || {}),
+                              estado: label,
+                            }))
+                          }
+                          style={styles.mosaicBtn(seleccionado)}
+                        >
+                          {label}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* BOTONES */}
+                <div
+                  style={{
+                    padding: "20px 0 0 0",
+                    display: "flex",
+                    gap: "10px",
+                    borderTop: "1px solid #e2e8f0",
+                    marginTop: "auto",
+                  }}
+                >
+                  <button
+                    type="button"
+                    disabled={saving}
+                    style={{
+                      flex: 1,
+                      padding: "10px",
+                      backgroundColor: "#e2e8f0",
+                      border: "none",
+                      borderRadius: "4px",
+                      cursor: "pointer",
+                      fontWeight: "600",
+                      color: "#334155",
+                    }}
+                    onClick={() => setRegistroEditar(null)}
+                  >
+                    Cancelar
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={saving}
+                    style={{
+                      flex: 1,
+                      padding: "10px",
+                      backgroundColor: "#024885",
+                      color: "#fff",
+                      border: "none",
+                      borderRadius: "6px",
+                      cursor: "pointer",
+                      fontWeight: "bold",
+                      opacity: saving ? 0.6 : 1,
+                    }}
+                    onClick={() => {
+                      if (!registroEditar?.identificado) {
+                        window.alert(
+                          "Por favor seleccione si está IDENTIFICADO o NO IDENTIFICADO."
+                        );
+                        return;
+                      }
+                      if (!registroEditar?.patrimonio_real) {
+                        window.alert(
+                          "Por favor seleccione una opción de Contra el Patrimonio."
+                        );
+                        return;
+                      }
+                      if (!registroEditar?.estado) {
+                        window.alert("Por favor seleccione un Estado.");
+                        return;
+                      }
+                      if (!registroEditar?.arresto_ciudadano) {
+                        window.alert("Por favor seleccione una opción de Arresto.");
+                        return;
+                      }
+
+                      if (registroEditar.identificado === "IDENTIFICADO") {
+                        const victimas = registroEditar.victimas || [];
+                        for (let i = 0; i < victimas.length; i++) {
+                          const v = victimas[i];
+                          if (!v.nombre_victima && !v.edad && !v.id_relacion_v) {
+                            window.alert(
+                              `Ingrese al menos un dato (Nombre, Edad o Relación) para la víctima #${
+                                i + 1
+                              }`
+                            );
+                            return;
+                          }
+                        }
+                      }
+
+                      setModalConfirmacionOpen(true);
+                    }}
+                  >
+                    {saving ? "Guardando..." : "Actualizar cambios"}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -1856,9 +3410,31 @@ export default function ReportesWebScreen() {
 
       {/* MODAL CONFIRMACIÓN */}
       {modalConfirmacionOpen && (
-        <div style={{ position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh", backgroundColor: "rgba(0, 0, 0, 0.6)", display: "flex", justifyContent: "center", alignItems: "center", zIndex: 9999 }}>
-          <div style={{ backgroundColor: "white", padding: "24px", borderRadius: "16px", width: "380px", textAlign: "center", boxShadow: "0 25px 50px -12px rgb(0 0 0 / 0.25)" }}>
-            <h3 style={{ color: MJM_BLUE, marginTop: 0, marginBottom: "12px", fontSize: "18px" }}>
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            width: "100vw",
+            height: "100vh",
+            backgroundColor: "rgba(0, 0, 0, 0.6)",
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            zIndex: 9999,
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: "white",
+              padding: "24px",
+              borderRadius: "16px",
+              width: "380px",
+              textAlign: "center",
+              boxShadow: "0 25px 50px -12px rgb(0 0 0 / 0.25)",
+            }}
+          >
+            <h3 style={{ color: "#024885", marginTop: 0, marginBottom: "12px", fontSize: "18px" }}>
               ¿Confirmar cambios?
             </h3>
             <p style={{ color: "#475569", fontSize: "13px", marginBottom: "20px", lineHeight: "1.4" }}>
@@ -1867,14 +3443,32 @@ export default function ReportesWebScreen() {
             <div style={{ display: "flex", gap: "10px" }}>
               <button
                 type="button"
-                style={{ flex: 1, padding: "10px", backgroundColor: "#e2e8f0", border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: "600", color: "#334155" }}
+                style={{
+                  flex: 1,
+                  padding: "10px",
+                  backgroundColor: "#e2e8f0",
+                  border: "none",
+                  borderRadius: "6px",
+                  cursor: "pointer",
+                  fontWeight: "600",
+                  color: "#334155",
+                }}
                 onClick={() => setModalConfirmacionOpen(false)}
               >
                 Cancelar
               </button>
               <button
                 type="button"
-                style={{ flex: 1, padding: "10px", backgroundColor: MJM_BLUE, color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: "600" }}
+                style={{
+                  flex: 1,
+                  padding: "10px",
+                  backgroundColor: "#024885",
+                  color: "#fff",
+                  border: "none",
+                  borderRadius: "6px",
+                  cursor: "pointer",
+                  fontWeight: "600",
+                }}
                 onClick={() => {
                   setModalConfirmacionOpen(false);
                   handleGuardarCambios();
@@ -1887,105 +3481,133 @@ export default function ReportesWebScreen() {
         </div>
       )}
 
-      {/* OVERLAY DE PROGRESO AL GUARDAR EDICIÓN */}
-      {guardandoEdicion && (
-        <div style={{ position: "fixed", inset: 0, backgroundColor: "rgba(0,0,0,0.45)", display: "flex", justifyContent: "center", alignItems: "center", zIndex: 10000 }}>
-          <div style={{ backgroundColor: "#fff", padding: 24, borderRadius: 14, width: 300, textAlign: "center" }}>
-            <div style={{ fontSize: 16, fontWeight: "bold", color: MJM_BLUE, marginBottom: 12 }}>
-              {isFinished ? "✓ " : ""}{uploadStatus}
+      {/* OVERLAY PROGRESO AL GUARDAR */}
+      {saving && (
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            width: "100vw",
+            height: "100vh",
+            backgroundColor: "rgba(0,0,0,0.55)",
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            zIndex: 10000,
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: "#FFFFFF",
+              padding: "28px",
+              borderRadius: "16px",
+              width: "320px",
+              textAlign: "center",
+              boxShadow: "0 20px 40px rgba(0,0,0,0.25)",
+            }}
+          >
+            <Ionicons
+              name={isFinished ? "checkmark-circle" : "cloud-upload"}
+              size={44}
+              color={MJM_BLUE}
+            />
+            <div
+              style={{
+                fontSize: "15px",
+                fontWeight: "bold",
+                color: MJM_BLUE,
+                marginTop: "10px",
+                marginBottom: "14px",
+              }}
+            >
+              {uploadStatus}
             </div>
-            <div style={styles.progressBarBackground}>
-              <div style={{ ...styles.progressBarFill, width: `${uploadProgress}%` }} />
+            <div
+              style={{
+                width: "100%",
+                height: "8px",
+                backgroundColor: "#e2e8f0",
+                borderRadius: "4px",
+                overflow: "hidden",
+              }}
+            >
+              <div
+                style={{
+                  width: `${uploadProgress}%`,
+                  height: "100%",
+                  backgroundColor: MJM_BLUE,
+                  transition: "width 0.15s ease",
+                }}
+              />
             </div>
-            <div style={styles.progressPercentage}>{uploadProgress}%</div>
+            <div style={{ marginTop: "8px", fontSize: "12px", color: "#64748b", fontWeight: "bold" }}>
+              {uploadProgress}%
+            </div>
           </div>
         </div>
-      )}
-
-      {/* MODALES MONTADOS SOLO CUANDO SE ABREN (CERO PETICIONES EN SEGUNDO PLANO) */}
-      {modalInsertOpen === "camara" && (
-        <RegistroOcurrencia visible={true} onClose={handleCloseModalInsert} initialData={{ idTipo: "camara" }} />
-      )}
-      {modalInsertOpen === "telefono" && (
-        <RegistroOcurrenciat visible={true} onClose={handleCloseModalInsert} initialData={{ idTipo: "telefono" }} />
-      )}
-      {modalInsertOpen === "boton" && (
-        <RegistroBoton visible={true} onClose={handleCloseModalInsert} initialData={{ idTipo: "boton" }} />
-      )}
-      {modalInsertOpen === "redes" && (
-        <RegistroRedes visible={true} onClose={handleCloseModalInsert} initialData={{ idTipo: "redes" }} />
-      )}
-      {modalInsertOpen === "operador" && (
-        <RegistroOperador visible={true} onClose={handleCloseModalInsert} initialData={{ idTipo: "operador" }} />
-      )}
-      {modalInsertOpen === "servicioIn" && (
-        <RegistroSerIn visible={true} onClose={handleCloseModalInsert} initialData={{ idTipo: "servicioIn" }} />
-      )}
-      {modalInsertOpen === "servicioFi" && (
-        <RegistroSerFi visible={true} onClose={handleCloseModalInsert} initialData={{ idTipo: "servicioFi" }} />
       )}
     </div>
   );
 }
 
-const styles: Record<string, React.CSSProperties | any> = {
-  tableScrollContainer: {
-    overflowX: "auto",
-    overflowY: "auto",
-    minHeight: "515px",
-    maxHeight: "70vh",
+const dropdownStyles = {
+  dropdownContainer: {
+    borderRadius: 8,
+    overflow: "hidden" as const,
+    backgroundColor: "#FFFFFF",
+    maxHeight: 180,
   },
-  progressBarBackground: {
-    width: "100%",
-    height: 10,
-    backgroundColor: "#eee",
-    borderRadius: 5,
-    overflow: "hidden",
+  dropdown: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    height: 45,
+    width: "100%" as const,
   },
-  progressBarFill: { height: "100%", backgroundColor: "#024885" },
-  progressPercentage: {
-    marginTop: 10,
+  itemContainer: {
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  itemText: {
+    color: "#000000",
     fontSize: 12,
-    color: "#666",
-    fontWeight: "bold",
+  },
+  selectedText: {
+    color: "#000000",
+    fontSize: 12,
+    flex: 1,
+    marginRight: 10,
+  },
+  inputSearch: {
+    height: 38,
+    fontSize: 13,
+    borderRadius: 6,
+    color: "#000000",
+    paddingHorizontal: 10,
+    backgroundColor: "#F9F9F9",
+  },
+};
+
+const styles: Record<string, any> = {
+  btnSearch: {
+    padding: "7px 14px",
+    backgroundColor: MJM_BLUE,
+    color: "white",
+    border: "none",
+    borderRadius: "6px",
+    cursor: "pointer",
+    fontSize: "11px",
+    fontWeight: "600",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "5px",
   },
   container: {
     padding: "24px",
-    backgroundColor: "#f9fbfc",
+    backgroundColor: "#f8fafc",
     minHeight: "100vh",
-    width: "100%",
-    display: "flex",
-    flexDirection: "column",
-    boxSizing: "border-box",
-  },
-  grid: {
-    display: "flex",
-    flexDirection: "row",
-    gap: "12px",
-    marginBottom: "24px",
-    flexShrink: 0,
-    width: "100%",
-    overflowX: "auto",
-  },
-  card: {
-    flex: 1,
-    minWidth: "140px",
-    padding: "14px 10px",
-    borderRadius: "12px",
-    color: "white",
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    border: "none",
-    cursor: "pointer",
-    boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)",
-  },
-  cardLab: {
-    fontSize: "12px",
-    fontWeight: "700",
-    marginTop: "8px",
-    letterSpacing: "0.5px",
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   },
   header: {
     display: "flex",
@@ -1994,14 +3616,6 @@ const styles: Record<string, React.CSSProperties | any> = {
     marginBottom: "20px",
     flexWrap: "wrap",
     gap: "15px",
-    flexShrink: 0,
-  },
-  tabs: {
-    display: "flex",
-    gap: "4px",
-    backgroundColor: "#e2e8f0",
-    padding: "4px",
-    borderRadius: "8px",
   },
   tableCard: {
     backgroundColor: "white",
@@ -2012,6 +3626,12 @@ const styles: Record<string, React.CSSProperties | any> = {
     flexDirection: "column",
     overflow: "hidden",
     position: "relative",
+    height: "800px",
+  },
+  tableScrollContainer: {
+    overflowX: "auto",
+    overflowY: "auto",
+    flex: 1,
   },
   table: { width: "100%", borderCollapse: "collapse", tableLayout: "fixed" },
   thead: {
@@ -2046,7 +3666,7 @@ const styles: Record<string, React.CSSProperties | any> = {
   },
   txtB: {
     fontSize: "13px",
-    fontWeight: "normal",
+    fontWeight: "600",
     color: "#1e293b",
     whiteSpace: "nowrap",
     overflow: "hidden",
@@ -2056,7 +3676,7 @@ const styles: Record<string, React.CSSProperties | any> = {
   },
   txtS: {
     fontSize: "11px",
-    color: "#64748b",
+    color: "#024885",
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -2073,11 +3693,21 @@ const styles: Record<string, React.CSSProperties | any> = {
     position: "relative",
     flexShrink: 0,
   },
+  selectRows: {
+    padding: "6px 10px",
+    borderRadius: "6px",
+    border: "1px solid #e2e8f0",
+    backgroundColor: "#ffffff",
+    color: "#334155",
+    fontSize: "10px",
+    fontWeight: "600",
+    outline: "none",
+    cursor: "pointer",
+  },
   paginationFlex: {
     display: "flex",
     alignItems: "center",
     gap: "6px",
-    backgroundColor: "transparent",
   },
   btnPageNew: {
     display: "flex",
@@ -2092,7 +3722,7 @@ const styles: Record<string, React.CSSProperties | any> = {
     boxShadow: "0 1px 2px rgb(0 0 0 / 0.05)",
   },
   pageInfoWrapper: {
-    fontSize: "12px",
+    fontSize: "10px",
     fontWeight: "700",
     color: "#475569",
     width: "110px",
@@ -2165,24 +3795,6 @@ const styles: Record<string, React.CSSProperties | any> = {
     wordBreak: "break-word",
     whiteSpace: "normal",
   },
-  sectionTitle: {
-    fontSize: "11px",
-    color: "#64748b",
-    textTransform: "uppercase",
-    letterSpacing: "0.5px",
-    display: "block",
-    marginBottom: "6px",
-  },
-  descBox: {
-    color: "#334155",
-    fontSize: "13px",
-    backgroundColor: "#f8fafc",
-    padding: "12px",
-    borderRadius: "8px",
-    border: "1px solid #e2e8f0",
-    lineHeight: "1.5",
-    margin: 0,
-  },
   badge: {
     padding: "3px 8px",
     borderRadius: "12px",
@@ -2191,5 +3803,198 @@ const styles: Record<string, React.CSSProperties | any> = {
     fontWeight: "700",
     display: "inline-block",
     marginTop: "4px",
+  },
+  filterCard: {
+    backgroundColor: "white",
+    padding: "16px 20px",
+    borderRadius: "12px",
+    marginBottom: "16px",
+    boxShadow: "0 1px 3px rgb(0 0 0 / 0.1)",
+    border: "1px solid #e2e8f0",
+  },
+  filterRow: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "16px",
+    flexWrap: "wrap",
+  },
+  filterLabel: {
+    fontSize: "10px",
+    fontWeight: "700",
+    color: "#475569",
+    textTransform: "uppercase",
+    display: "block",
+    marginBottom: "4px",
+  },
+  inputDate: {
+    padding: "6px 10px",
+    borderRadius: "6px",
+    border: "1px solid #cbd5e1",
+    fontSize: "10px",
+    color: "#1e293b",
+    outline: "none",
+  },
+  btnClearFilters: {
+    padding: "6px 12px",
+    backgroundColor: "#ef4444",
+    color: "white",
+    border: "none",
+    borderRadius: "6px",
+    fontSize: "10px",
+    fontWeight: "600",
+    cursor: "pointer",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "4px",
+  },
+  dropdownContainer: { position: "relative", display: "inline-block" },
+  dropdownButton: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "10px",
+    padding: "7px 12px",
+    backgroundColor: "#ffffff",
+    border: "1px solid #cbd5e1",
+    borderRadius: "6px",
+    cursor: "pointer",
+    fontSize: "10px",
+    fontWeight: "600",
+    color: "#334155",
+    minWidth: "180px",
+  },
+  dropdownMenu: {
+    position: "absolute",
+    top: "calc(100% + 4px)",
+    right: 0,
+    backgroundColor: "#ffffff",
+    border: "1px solid #cbd5e1",
+    borderRadius: "8px",
+    boxShadow: "0 10px 15px -3px rgb(0 0 0 / 0.1)",
+    zIndex: 100,
+    width: "240px",
+    padding: "8px",
+  },
+  dropdownHeaderMenu: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingBottom: "6px",
+    borderBottom: "1px solid #f1f5f9",
+    marginBottom: "6px",
+  },
+  btnClearSelection: {
+    background: "none",
+    border: "none",
+    color: "#ef4444",
+    fontSize: "11px",
+    fontWeight: "bold",
+    cursor: "pointer",
+  },
+  dropdownListScroll: {
+    maxHeight: "160px",
+    overflowY: "auto",
+    display: "flex",
+    flexDirection: "column",
+    gap: "6px",
+  },
+  dropdownCheckboxItem: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    padding: "4px 6px",
+    borderRadius: "4px",
+    cursor: "pointer",
+  },
+  subFieldLabel: {
+    fontSize: "10px",
+    color: "#024885",
+    fontWeight: "bold",
+    display: "block",
+    marginBottom: "4px",
+  },
+  mosaicGrid2: {
+    display: "grid",
+    gridTemplateColumns: "repeat(2, 1fr)",
+    gap: "4px",
+    border: "1px solid #e2e8f0",
+    padding: "4px",
+    borderRadius: "4px",
+    width: "100%",
+    boxSizing: "border-box",
+  },
+  mosaicBtn: (seleccionado: boolean) => ({
+    padding: "7px 6px",
+    fontSize: "10px",
+    fontWeight: seleccionado ? "700" : "500",
+    backgroundColor: seleccionado ? "#024885" : "#f8fafc",
+    color: seleccionado ? "#fff" : "#1e293b",
+    border: "1px solid",
+    borderColor: seleccionado ? "#024885" : "#cbd5e1",
+    borderRadius: "4px",
+    cursor: "pointer",
+    textAlign: "center" as const,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap" as const,
+    minWidth: 0,
+  }),
+  btnAddSmall: {
+    backgroundColor: "#024885",
+    color: "#fff",
+    border: "none",
+    borderRadius: "4px",
+    padding: "4px 8px",
+    fontSize: "10px",
+    fontWeight: "bold",
+    cursor: "pointer",
+  },
+  involucradoCard: {
+    backgroundColor: "#f8fafc",
+    border: "1px solid #cbd5e1",
+    borderRadius: "6px",
+    padding: "8px",
+    display: "flex",
+    flexDirection: "column" as const,
+    gap: "6px",
+    boxSizing: "border-box" as const,
+  },
+  inputMini: (flexVal: number) => ({
+    flex: `${flexVal} 1 0%`,
+    minWidth: 0,
+    padding: "5px",
+    fontSize: "10px",
+    border: "1px solid #cbd5e1",
+    borderRadius: "4px",
+    textTransform: "uppercase" as const,
+    boxSizing: "border-box" as const,
+  }),
+  inputEdad: {
+    width: "45px",
+    flexShrink: 0,
+    minWidth: 0,
+    padding: "5px",
+    fontSize: "10px",
+    border: "1px solid #cbd5e1",
+    borderRadius: "4px",
+    textAlign: "center" as const,
+    boxSizing: "border-box" as const,
+  },
+  btnDeleteMini: {
+    flexShrink: 0,
+    width: "26px",
+    height: "26px",
+    backgroundColor: "#fee2e2",
+    color: "#dc2626",
+    border: "1px solid #fca5a5",
+    borderRadius: "4px",
+    padding: 0,
+    cursor: "pointer",
+    fontSize: "14px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    boxSizing: "border-box" as const,
   },
 };
