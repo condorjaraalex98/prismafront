@@ -17,7 +17,20 @@ export const API_URL =
   process.env.EXPO_PUBLIC_API_URL || "http://192.168.100.24:3000";
 const MJM_BLUE = "#024885";
 const R2_DOMAIN_DEFAULT = "pub-bce5ad6110584baca6912e8944cd2051.r2.dev";
+interface VictimaDetalle {
+  id_detalle_victima?: number;
+  nombre_victima?: string;
+  edad?: number | string;
+  placa_victima?: string;
+  id_relacion_v?: number | string | null;
+}
 
+interface AgresorDetalle {
+  id_detalle_agresor?: number;
+  nombre_agresor?: string;
+  edad?: number | string;
+  placa_agresor?: string;
+}
 interface Ocurrencia {
   id_ocurrencia: number | string;
   id_modalidad?: number | string;
@@ -59,6 +72,8 @@ interface Ocurrencia {
   mod_patrullaje_nombre?: string;
   value?: number;
   label?: string;
+  victimas?: VictimaDetalle[];
+    agresores?: AgresorDetalle[];
   total_fotos?: number;
   foto_principal?: string;
   pnp_nombre_completo?: string;
@@ -450,14 +465,34 @@ useEffect(() => {
     registroEditar?.hora_repliegue,
   ]);
 
-  const ubicacionesFiltradas = useMemo(() => {
-    const q = filtroTexto.trim().toLowerCase();
-    if (!q) return listaUbicaciones;
-    return listaUbicaciones.filter((l) =>
-      (l.label || "").toLowerCase().includes(q)
-    );
-  }, [listaUbicaciones, filtroTexto]);
+ const normalizarDireccion = (texto: string): string =>
+  (texto || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "") // quita tildes
+    .replace(/[^a-z0-9\s]/g, " ") // quita puntos, comas, símbolos -> espacio
+    .replace(/([a-z])([0-9])/g, "$1 $2") // separa "talara2" -> "talara 2"
+    .replace(/([0-9])([a-z])/g, "$1 $2")
+    .replace(/\s+/g, " ")
+    .trim();
 
+const ubicacionesFiltradas = useMemo(() => {
+  const consultaLimpia = normalizarDireccion(filtroTexto);
+  if (!consultaLimpia) return listaUbicaciones;
+
+  const terminos = consultaLimpia.split(" ").filter(Boolean);
+
+  return listaUbicaciones.filter((l) => {
+    const labelLimpio = normalizarDireccion(l.label || "");
+    const palabrasLabel = labelLimpio.split(" ");
+
+    return terminos.every(
+      (termo) =>
+        labelLimpio.includes(termo) ||
+        palabrasLabel.some((palabra) => palabra.startsWith(termo))
+    );
+  });
+}, [listaUbicaciones, filtroTexto]);
   const handleFileChangeEdicion = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const files = e.target.files;
@@ -506,7 +541,26 @@ useEffect(() => {
     },
     [registroEditar]
   );
+const [mostrarModalidades, setMostrarModalidades] = useState(false);
+const [filtroModalidad, setFiltroModalidad] = useState("");
 
+const normalizeText = (text: string): string =>
+  (text || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+const modalidadesFiltradas = useMemo(() => {
+  const terminos = normalizeText(filtroModalidad)
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (terminos.length === 0) return listaModalidades;
+  return listaModalidades.filter((m) => {
+    const limpio = normalizeText(m.nombre || "");
+    return terminos.every((t) => limpio.includes(t));
+  });
+}, [listaModalidades, filtroModalidad]);
   const handleGuardarCambios = async () => {
     if (
       !registroEditar ||
@@ -1185,7 +1239,7 @@ useEffect(() => {
               <h3 style={{ margin: 0, color: MJM_BLUE, fontWeight: 700 }}>
                 N° de Ocurrencia:{" "}
                 {detalleSeleccionado.codigo_seguimiento
-                  ? `${detalleSeleccionado.codigo_seguimiento}-SGS-GSC`
+                  ? `${detalleSeleccionado.codigo_seguimiento}-GSC-SGS`
                   : "---"}
               </h3>
               <button onClick={() => setDetalleSeleccionado(null)} style={styles.btnClose}>
@@ -1456,6 +1510,94 @@ useEffect(() => {
                   </div>
                 );
               })()}
+  {/* VÍCTIMAS Y AGRESORES */}
+                {((detalleSeleccionado.victimas?.length || 0) > 0 ||
+                  (detalleSeleccionado.agresores?.length || 0) > 0) && (
+                  <div
+                    style={{
+                      marginTop: "12px",
+                      padding: "14px",
+                      backgroundColor: "#f8fafc",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: "8px",
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: "14px",
+                    }}
+                  >
+                    <div>
+                      <span
+                        style={{
+                          display: "block",
+                          color: MJM_BLUE,
+                          fontWeight: "700",
+                          fontSize: "12px",
+                          marginBottom: "8px",
+                          borderBottom: "1px solid #e2e8f0",
+                          paddingBottom: "4px",
+                        }}
+                      >
+                        VÍCTIMAS Y/O PACIENTES ({(detalleSeleccionado.victimas || []).length})
+                      </span>
+                      {(detalleSeleccionado.victimas || []).length === 0 ? (
+                        <span style={{ fontSize: "12px", color: "#64748b" }}>---</span>
+                      ) : (
+                        (detalleSeleccionado.victimas || []).map((v: any, idx: number) => (
+                          <div
+                            key={idx}
+                            style={{
+                              fontSize: "12px",
+                              color: "#1e293b",
+                              marginBottom: "6px",
+                              paddingLeft: "6px",
+                              borderLeft: `2px solid ${MJM_BLUE}`,
+                            }}
+                          >
+                            <strong>{v.nombre_victima || "S/N"}</strong>
+                            {v.edad ? ` • Edad: ${v.edad}` : ""}
+                            {v.placa_victima ? ` • Placa: ${v.placa_victima}` : ""}
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    <div>
+                      <span
+                        style={{
+                          display: "block",
+                          color: "#b91c1c",
+                          fontWeight: "700",
+                          fontSize: "12px",
+                          marginBottom: "8px",
+                          borderBottom: "1px solid #e2e8f0",
+                          paddingBottom: "4px",
+                        }}
+                      >
+                        PRESUNTOS AGRESORES ({(detalleSeleccionado.agresores || []).length})
+                      </span>
+                      {(detalleSeleccionado.agresores || []).length === 0 ? (
+                        <span style={{ fontSize: "12px", color: "#64748b" }}>---</span>
+                      ) : (
+                        (detalleSeleccionado.agresores || []).map((a: any, idx: number) => (
+                          <div
+                            key={idx}
+                            style={{
+                              fontSize: "12px",
+                              color: "#1e293b",
+                              marginBottom: "6px",
+                              paddingLeft: "6px",
+                              borderLeft: "2px solid #b91c1c",
+                            }}
+                          >
+                            <strong>{a.nombre_agresor || "S/N"}</strong>
+                            {a.edad ? ` • Edad: ${a.edad}` : ""}
+                            {a.placa_agresor ? ` • Placa: ${a.placa_agresor}` : ""}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
 
               <div style={{ marginTop: "16px" }}>
                 <strong style={styles.sectionTitle}>Descripción / Suceso:</strong>
@@ -1511,6 +1653,14 @@ useEffect(() => {
     border: "1px solid #cbd5e1",
   }}
 >
+ <div
+  style={{
+    padding: "12px",
+    backgroundColor: "#ffffff",
+    borderRadius: "4px",
+    border: "1px solid #cbd5e1",
+  }}
+>
   <div
     style={{
       fontSize: "10px",
@@ -1522,63 +1672,123 @@ useEffect(() => {
     MODALIDAD
   </div>
 
-  <select
-    value={String(registroEditar.id_modalidad ?? "")}
-    onChange={(e) => {
-      const idSeleccionado = e.target.value;
-      const encontrada = listaModalidades.find(
-        (m) => String(m.id) === idSeleccionado
-      );
+  <div style={{ position: "relative", width: "100%" }}>
+    <input
+      type="text"
+      placeholder="Buscar modalidad..."
+      value={
+        mostrarModalidades
+          ? filtroModalidad
+          : registroEditar.modalidad_nombre ?? ""
+      }
+      onFocus={() => {
+        setFiltroModalidad("");
+        setMostrarModalidades(true);
+      }}
+      onChange={(e) => {
+        setFiltroModalidad(e.target.value);
+        if (!mostrarModalidades) setMostrarModalidades(true);
+      }}
+      onBlur={() => setTimeout(() => setMostrarModalidades(false), 200)}
+      style={{
+        width: "100%",
+        padding: "8px 30px 8px 10px",
+        border: "1px solid #cbd5e1",
+        borderRadius: "4px",
+        backgroundColor: "#ffffff",
+        color: "#000000",
+        fontSize: "12px",
+        fontWeight: "700",
+        boxSizing: "border-box",
+      }}
+    />
+    <span
+      style={{
+        position: "absolute",
+        right: "10px",
+        top: "50%",
+        transform: "translateY(-50%)",
+        pointerEvents: "none",
+        color: "#64748b",
+        fontSize: "12px",
+      }}
+    >
+      ▼
+    </span>
 
-      setRegistroEditar((prev) =>
-        prev
-          ? {
-              ...prev,
-              id_modalidad: encontrada ? encontrada.id : idSeleccionado,
-              modalidad_nombre: encontrada
-                ? encontrada.nombre
-                : prev.modalidad_nombre,
-            }
-          : null
-      );
-    }}
-    style={{
-      width: "100%",
-      padding: "8px 10px",
-      border: "1px solid #cbd5e1",
-      borderRadius: "4px",
-      backgroundColor: "#ffffff",
-      color: "#000000",
-      fontSize: "12px",
-      fontWeight: "700",
-      boxSizing: "border-box",
-      cursor: "pointer",
-    }}
-    title={registroEditar.modalidad_nombre ?? ""}
-  >
-    {/* Si la modalidad actual del registro no está en el catálogo cargado, la conserva visible */}
-    {registroEditar.modalidad_nombre &&
-      !listaModalidades.some(
-        (m) =>
-          String(m.id) === String(registroEditar.id_modalidad ?? "") ||
-          m.nombre === registroEditar.modalidad_nombre
-      ) && (
-        <option value={String(registroEditar.id_modalidad ?? "")}>
-          {registroEditar.modalidad_nombre}
-        </option>
-      )}
+    {mostrarModalidades && (
+      <div
+        style={{
+          position: "absolute",
+          top: "100%",
+          left: 0,
+          right: 0,
+          maxHeight: "200px",
+          overflowY: "auto",
+          backgroundColor: "#ffffff",
+          border: "1px solid #cbd5e1",
+          borderRadius: "0 0 6px 6px",
+          boxShadow: "0px 4px 12px rgba(0, 0, 0, 0.1)",
+          zIndex: 1000,
+          marginTop: "2px",
+        }}
+      >
+        {modalidadesFiltradas.length > 0 ? (
+          modalidadesFiltradas.map((mod, index) => (
+            <div
+              key={`${String(mod.id)}-${index}`}
+              onMouseDown={() => {
+                setRegistroEditar((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        id_modalidad: mod.id,
+                        modalidad_nombre: mod.nombre,
+                      }
+                    : null
+                );
+                setMostrarModalidades(false);
+              }}
+              style={{
+                padding: "9px 12px",
+                cursor: "pointer",
+                borderBottom: "1px solid #f1f5f9",
+                fontSize: "12px",
+                color: "#000000",
+              }}
+              onMouseEnter={(e) =>
+                (e.currentTarget.style.backgroundColor = "#f1f5f9")
+              }
+              onMouseLeave={(e) =>
+                (e.currentTarget.style.backgroundColor = "#ffffff")
+              }
+            >
+              {mod.nombre}
+            </div>
+          ))
+        ) : (
+          <div
+            style={{
+              padding: "10px",
+              color: "#94a3b8",
+              fontSize: "12px",
+              textAlign: "center",
+            }}
+          >
+            No se encontraron modalidades
+          </div>
+        )}
+      </div>
+    )}
+  </div>
+</div>
 
-    {listaModalidades.map((mod) => (
-      <option key={String(mod.id)} value={String(mod.id)}>
-        {mod.nombre}
-      </option>
-    ))}
-  </select>
+  
 </div>
                 </div>
 
                 {[
-                  { label: "N° de Ocurrencia:", value: `${registroEditar.codigo_seguimiento ?? ""}-SGS-GSC` },
+                  { label: "N° de Ocurrencia:", value: `${registroEditar.codigo_seguimiento ?? ""}-GSC-SGS` },
                   { label: "Apellidos y Nombres:", value: `${registroEditar.persona_nombre_completo ?? ""} - ${registroEditar.persona_dni ?? ""}` },
                   { label: "Origen:", value: `${registroEditar.origen_descripcion ?? ""}` },
                   { label: "Tipo Patrullaje:", value: `${registroEditar.tipo_patrullaje_nombre ?? ""}` },
@@ -1745,12 +1955,19 @@ useEffect(() => {
                           ubicacionesFiltradas.map((lugar, index) => (
                             <div
                               key={lugar.value || index}
-                              onMouseDown={() => {
-                                setRegistroEditar((prev) =>
-                                  prev ? { ...prev, nombre_lugar: lugar.label, value: lugar.value } : null
-                                );
-                                setMostrarDesplegable(false);
-                              }}
+                           onMouseDown={() => {
+  setRegistroEditar((prev) =>
+    prev
+      ? {
+          ...prev,
+          id_lugar: lugar.value,
+          value: lugar.value,
+          nombre_lugar: lugar.label,
+        }
+      : null
+  );
+  setMostrarDesplegable(false);
+}}
                               style={{ padding: "10px 12px", cursor: "pointer", borderBottom: "1px solid #f1f5f9", fontSize: "13px", color: "#334155" }}
                               onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "#f8fafc")}
                               onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "#ffffff")}
@@ -2219,7 +2436,7 @@ const styles: Record<string, React.CSSProperties | any> = {
     padding: "24px",
     borderRadius: "16px",
     width: "720px",
-    height: "580px",
+    height: "750px",
     display: "flex",
     flexDirection: "column",
     boxShadow: "0 25px 50px -12px rgb(0 0 0 / 0.25)",

@@ -1198,7 +1198,7 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
           <div style={styles.modalDetail} onClick={(e) => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <h3 style={{ margin: 0, color: "#024885", fontWeight: 700 }}>
-                N° de Ocurrencia: {detalleSeleccionado.codigo_seguimiento ?? ""}-SGS-GSC
+                N° de Ocurrencia: {detalleSeleccionado.codigo_seguimiento ?? ""}-GSC-SGS
               </h3>
               <button type="button" onClick={() => setDetalleSeleccionado(null)} style={styles.btnClose}>
                 ✕
@@ -1450,7 +1450,7 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
                 {[
                   {
                     label: "N° de Ocurrencia:",
-                    value: `${registroEditar.codigo_seguimiento ?? ""}-SGS-GSC`,
+                    value: `${registroEditar.codigo_seguimiento ?? ""}-GSC-SGS`,
                   },
                   {
                     label: "Apellidos y Nombres:",

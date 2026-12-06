@@ -247,6 +247,10 @@ export default function TabLayout() {
           name="rcampo"
           options={{ title: "Escuela Segura" }}
         />
+         <Drawer.Screen
+          name="busqueda"
+          options={{ title: "Busqueda" }}
+        />
         <Drawer.Screen
           name="rcampomoto"
           options={{ title: "Escuela Segura" }}

@@ -1427,7 +1427,7 @@ const handleGuardarCambios = async () => {
               <h3 style={{ margin: 0, color: "#024885", fontWeight: 700 }}>
                 N° de Ocurrencia:{" "}
                 {detalleSeleccionado.codigo_seguimiento
-                  ? `${detalleSeleccionado.codigo_seguimiento}-SGS-GSC`
+                  ? `${detalleSeleccionado.codigo_seguimiento}-GSC-SGS`
                   : "---"}
               </h3>
               <button
@@ -1859,7 +1859,7 @@ const handleGuardarCambios = async () => {
                 {[
                   {
                     label: "N° de Ocurrencia:",
-                    value: `${registroEditar.codigo_seguimiento ?? ""}-SGS-GSC`,
+                    value: `${registroEditar.codigo_seguimiento ?? ""}-GSC-SGS`,
                   },
                   {
                     label: "Apellidos y Nombres:",

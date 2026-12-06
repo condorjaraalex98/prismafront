@@ -360,7 +360,18 @@ export const Sidebar = (props: any) => {
 
               
             )}
+ {(showOtros || userRolId === 6) && (
+              <MenuOption
+                icon="map-outline"
+                label="Búsqueda"
+                isActive={activeRoute === "busqueda"}
+                isExpanded={true}
+                onPress={() => navigateTo("busqueda")}
+                isSubItem
+              />
 
+              
+            )}
             {userRolId === 1 && (
               <MenuOption
                 icon="pin-outline"

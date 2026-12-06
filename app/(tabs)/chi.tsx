@@ -767,7 +767,7 @@ export default function TablaAzul12HorasScreen() {
               <Text style={styles.modalTitle} numberOfLines={1}>
                 N° de Ocurrencia:{" "}
                 {detalleSeleccionado?.codigo_seguimiento
-                  ? `${detalleSeleccionado.codigo_seguimiento}-SGS-GSC`
+                  ? `${detalleSeleccionado.codigo_seguimiento}-GSC-SGS`
                   : "---"}
               </Text>
               <Pressable
