@@ -1305,11 +1305,12 @@ export default function ReportesWebScreen() {
                         </div>
                       </td>
 
-                      <td style={{ ...styles.td, borderRight: "1px solid #e2e8f0" }}>
+                      <td style={{ ...styles.td, borderRight: "1px solid #e2e8f0",  borderLeft: `3px solid ${MJM_BLUE}`,}}>
                         <div
                           style={{
                             display: "flex",
                             flexDirection: "column",
+                            
                             gap: "4px",
                           }}
                         >
@@ -1348,7 +1349,7 @@ export default function ReportesWebScreen() {
                         <div
                           style={{
                             fontSize: "12px",
-                            fontWeight: "600",
+                            fontWeight: "400",
                             color: "#1e293b",
                             whiteSpace: "normal",
                             wordBreak: "break-word",
@@ -1408,7 +1409,10 @@ export default function ReportesWebScreen() {
         </div>
 
         {busquedaEjecutada && (
-          <div style={styles.tableFooterPagination}>
+      <div
+  className="tabla-footer-responsive"
+  style={styles.tableFooterPagination}
+>
             <div
               style={{
                 display: "flex",
@@ -1925,7 +1929,7 @@ export default function ReportesWebScreen() {
                                 borderRadius: "6px",
                                 color: MJM_BLUE,
                                 fontSize: "12px",
-                                fontWeight: "600",
+                                fontWeight: "400",
                                 textDecoration: "none",
                                 cursor: "pointer",
                               }}
@@ -1997,6 +2001,7 @@ export default function ReportesWebScreen() {
 }
 
 const styles: Record<string, any> = {
+  
   container: {
     padding: "24px",
     backgroundColor: "#f8fafc",
@@ -2125,22 +2130,30 @@ const styles: Record<string, any> = {
     backgroundColor: "transparent",
     minWidth: 0,
   },
-  tableCard: {
-    backgroundColor: "white",
-    borderRadius: "12px",
-    boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.05)",
-    border: "1px solid #e2e8f0",
-    display: "flex",
-    flexDirection: "column",
-    overflow: "hidden",
-    position: "relative",
-    height: "800px",
-  },
-  tableScrollContainer: {
-    overflowX: "auto",
-    overflowY: "auto",
-    flex: 1,
-  },
+tableCard: {
+  backgroundColor: "white",
+  borderRadius: "12px",
+  boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.05)",
+  border: "1px solid #e2e8f0",
+  display: "flex",
+  flexDirection: "column",
+  overflow: "hidden",
+  position: "relative",
+  width: "100%",
+  height: "auto",
+  maxHeight: "calc(100vh - 300px)",
+  minHeight: "300px",
+  boxSizing: "border-box",
+},
+
+tableScrollContainer: {
+  overflowX: "auto",
+  overflowY: "auto",
+  flex: "1 1 auto",
+  minHeight: 0,
+  width: "100%",
+  WebkitOverflowScrolling: "touch",
+},
   table: { width: "100%", borderCollapse: "collapse", tableLayout: "fixed" },
   thead: {
     backgroundColor: MJM_BLUE,
@@ -2202,16 +2215,16 @@ const styles: Record<string, any> = {
     overflow: "hidden",
     boxSizing: "border-box",
   },
-  txtB: {
-    fontSize: "13px",
-    fontWeight: "600",
-    color: "#1e293b",
-    whiteSpace: "nowrap",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    display: "block",
-    width: "100%",
-  },
+txtB: {
+  fontSize: "13px",
+  fontWeight: "400",
+  color: "#1e293b",
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  display: "block",
+  width: "100%",
+},
   txtS: {
     fontSize: "11px",
     color: MJM_BLUE,
@@ -2221,16 +2234,20 @@ const styles: Record<string, any> = {
     display: "block",
     width: "100%",
   },
-  tableFooterPagination: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    padding: "12px 20px",
-    borderTop: "1px solid #e2e8f0",
-    backgroundColor: "#ffffff",
-    position: "relative",
-    flexShrink: 0,
-  },
+tableFooterPagination: {
+  display: "flex",
+  justifyContent: "space-between",
+  alignItems: "center",
+  flexWrap: "wrap",
+  gap: "12px",
+  padding: "12px 16px",
+  borderTop: "1px solid #e2e8f0",
+  backgroundColor: "#ffffff",
+  position: "relative",
+  flexShrink: 0,
+  width: "100%",
+  boxSizing: "border-box",
+},
   selectRows: {
     padding: "6px 10px",
     borderRadius: "6px",
@@ -2242,11 +2259,13 @@ const styles: Record<string, any> = {
     outline: "none",
     cursor: "pointer",
   },
-  paginationFlex: {
-    display: "flex",
-    alignItems: "center",
-    gap: "6px",
-  },
+paginationFlex: {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: "6px",
+  flexShrink: 0,
+},
   btnPageNew: {
     display: "flex",
     alignItems: "center",

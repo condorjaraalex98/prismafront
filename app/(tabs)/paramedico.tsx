@@ -1961,7 +1961,7 @@ export default function RegistroParamedico() {
 
                     <TextInput
                       style={[styles.pacienteInput, { flex: 1 }]}
-                      placeholder="NOMBRES Y APELLIDOS"
+                      placeholder="APELLIDOS Y NOMBRES"
                       placeholderTextColor="#999"
                       maxLength={80}
                       value={vic.nombres ?? ""}

@@ -1,3 +1,4 @@
+
 import { Ionicons } from "@expo/vector-icons";
 import React, {
   useCallback,
@@ -193,6 +194,9 @@ export default function ReportesWebScreen() {
   const [paginaActual, setPaginaActual] = useState(1);
   const [registrosPorPagina, setRegistrosPorPagina] = useState(25);
   const [totalRegistrosBD, setTotalRegistrosBD] = useState(0);
+  // Por defecto se excluye la modalidad 139.
+  const [modoModalidad, setModoModalidad] = useState<"sin139" | "solo139">("sin139");
+  const [filtroVAL, setFiltroVAL] = useState<"todos" | "si" | "no">("todos");
   const [cargandoExcel, setCargandoExcel] = useState(false);
 
   const [detalleSeleccionado, setDetalleSeleccionado] = useState<Ocurrencia | null>(null);
@@ -285,41 +289,51 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
       };
   }
 };
-  const fetchLugares = useCallback(async () => {
-    if (lugaresCargadosRef.current) return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+const fetchLugares = useCallback(async () => {
+  if (lugaresCargadosRef.current) return;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
 
-    try {
-      const response = await fetch(`${API_URL}/catalogos/lugares?tipo=4`, {
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error("Error al obtener lugares");
+  try {
+    const response = await fetch(`${API_URL}/catalogos/lugares?tipo=1-11`, {
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error("Error al obtener lugares");
 
-      const data = await response.json();
-      const lista = Array.isArray(data) ? data : data.data || [];
+    const data = await response.json();
+    const lista = Array.isArray(data) ? data : data.data || [];
 
-      const opcionesUbicaciones: LugarOption[] = lista.map((item: any) => ({
-        value: item.id || item.id_lugar || item.value,
-        label:
-          item.nombre ||
-          item.descripcion ||
-          item.direccion ||
-          item.label ||
-          `Lugar #${item.id}`,
-      }));
+    const opcionesUbicaciones: LugarOption[] = lista.map((item: any) => ({
+      value: item.id || item.id_lugar || item.value,
+      label:
+        item.nombre ||
+        item.descripcion ||
+        item.direccion ||
+        item.label ||
+        `Lugar #${item.id}`,
+      idTipoLugar: item.id_tipo_lugar ?? item.idTipoLugar,
+      tipoLugar: item.tipo_lugar ?? item.nombre_tipo_lugar ?? "",
+    }));
 
-      if (!isMountedRef.current) return;
-      lugaresCargadosRef.current = true;
-      setListaUbicaciones(opcionesUbicaciones);
-    } catch (error: any) {
-      if (error?.name !== "AbortError") {
-        console.error("Error al cargar lugares:", error);
-      }
-    } finally {
-      clearTimeout(timer);
+    // Filtrar por value único para evitar duplicados
+    const vistos = new Set<string | number>();
+    const opcionesUnicas = opcionesUbicaciones.filter((op) => {
+      if (op.value == null || vistos.has(op.value)) return false;
+      vistos.add(op.value);
+      return true;
+    });
+
+    if (!isMountedRef.current) return;
+    lugaresCargadosRef.current = true;
+    setListaUbicaciones(opcionesUnicas);
+  } catch (error: any) {
+    if (error?.name !== "AbortError") {
+      console.error("Error al cargar lugares:", error);
     }
-  }, []);
+  } finally {
+    clearTimeout(timer);
+  }
+}, []);
 
   useEffect(() => {
     fetchLugares();
@@ -347,13 +361,19 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
 
       setLoading(true);
       try {
-        let url = `${API_URL}/ocurrencias/listar/tablasipcop-rango?page=${page}&limit=${limit}`;
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: String(limit),
+          modalidad: modoModalidad,
+          val: filtroVAL,
+        });
+
         if (fechasFiltro.inicio && fechasFiltro.fin) {
-          url += `&fecha_inicio=${encodeURIComponent(
-            fechasFiltro.inicio
-          )}&fecha_fin=${encodeURIComponent(fechasFiltro.fin)}`;
+          params.set("fecha_inicio", fechasFiltro.inicio);
+          params.set("fecha_fin", fechasFiltro.fin);
         }
 
+        const url = `${API_URL}/ocurrencias/listar/tablasipcop-rango?${params.toString()}`;
         const response = await fetch(url, { signal: controller.signal });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const json = await response.json();
@@ -381,7 +401,7 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
         }
       }
     },
-    [paginaActual, registrosPorPagina, fechasFiltro]
+    [paginaActual, registrosPorPagina, fechasFiltro, modoModalidad, filtroVAL]
   );
 
   useEffect(() => {
@@ -692,18 +712,64 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
           >
             <Ionicons name="reload" size={17} color="#024885" />
           </button>
-          <span
+      <button
+  type="button"
+  disabled={!fechasFiltro || loading}
+  onClick={() => {
+    setModoModalidad((actual) => (actual === "solo139" ? "sin139" : "solo139"));
+    setPaginaActual(1);
+  }}
+  style={{
+    padding: "7px 14px",
+    borderRadius: "6px",
+    border: "none",
+    fontWeight: 700,
+    fontSize: "12px",
+    cursor: !fechasFiltro || loading ? "not-allowed" : "pointer",
+    opacity: !fechasFiltro || loading ? 0.55 : 1,
+    backgroundColor: modoModalidad === "solo139" ? MJM_BLUE : "#e2e8f0",
+    color: modoModalidad === "solo139" ? "#ffffff" : "#475569",
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+  }}
+  title={
+    modoModalidad === "solo139"
+      ? "SOLO INICIO activo — clic para desactivar"
+      : "Activar SOLO INICIO (modalidad 139)"
+  }
+>
+  <Ionicons
+    name={modoModalidad === "solo139" ? "checkbox" : "square-outline"}
+    size={16}
+    color={modoModalidad === "solo139" ? "#ffffff" : "#475569"}
+  />
+  <span>SOLO INICIO / FIN</span>
+</button>
+          <select
+            value={filtroVAL}
+            disabled={!fechasFiltro || loading}
+            onChange={(e) => {
+              setPaginaActual(1);
+              setFiltroVAL(e.target.value as "todos" | "si" | "no");
+            }}
+            aria-label="Filtrar por VAL"
             style={{
-              padding: "8px 16px",
+              padding: "8px 10px",
               borderRadius: "6px",
+              border: "1px solid #cbd5e1",
+              backgroundColor: "#ffffff",
+              color: "#334155",
+              fontSize: "12px",
               fontWeight: 600,
-              backgroundColor: MJM_BLUE,
-              color: "#ffffff",
-              fontSize: "13px",
+              cursor: !fechasFiltro || loading ? "not-allowed" : "pointer",
             }}
           >
-            TODOS
-          </span>
+            <option value="todos"> TODOS</option>
+            <option value="si"> SÍ</option>
+            <option value="no">NO</option>
+          </select>
         </div>
       </div>
 
@@ -840,7 +906,7 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
                 </th><th style={{ ...styles.th, width: "1.5%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>
                   T. G.
                 </th>
-                  <th style={{ ...styles.th, width: "1.5%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>
+                  <th style={{ ...styles.th, width: "2%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>
                   VAL
                 </th> 
                 <th style={{ ...styles.th, width: "4%", textAlign: "center", borderRight: "1px solid #cbd5e1" }}>
@@ -1384,588 +1450,827 @@ const obtenerEstiloTurno = (turno: string | undefined | null) => {
       )}
 
       {/* MODAL EDICIÓN */}
-      {registroEditar && (
+    {registroEditar && (
+  <div
+    style={styles.overlay}
+    onClick={() => {
+      if (!saving) setRegistroEditar(null);
+    }}
+  >
+    <div
+      style={{
+        ...styles.modalDetail,
+        maxWidth: "1300px",
+        width: "min(95vw, calc(100vw - 265px))",
+        height: "78vh",
+        display: "flex",
+        flexDirection: "column",
+        marginLeft: "250px",
+        padding: 0,
+        backgroundColor: "#f8fafc",
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {/* HEADER */}
+      <div
+        style={{
+          padding: "14px 20px",
+          backgroundColor: "#ffffff",
+          borderBottom: "1px solid #e2e8f0",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexShrink: 0,
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          <div
+            style={{
+              width: "4px",
+              height: "22px",
+              backgroundColor: "#024885",
+              borderRadius: "2px",
+            }}
+          />
+          <div>
+            <div style={{ fontSize: "15px", fontWeight: "700", color: "#0f172a" }}>
+              Editar Ocurrencia
+            </div>
+            <div style={{ fontSize: "12px", color: "#64748b", fontWeight: "600" }}>
+              N° {registroEditar.codigo_seguimiento ?? ""}-GSC-SGS
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => setRegistroEditar(null)}
+          style={{
+            background: "#f1f5f9",
+            border: "none",
+            borderRadius: "8px",
+            width: "30px",
+            height: "30px",
+            fontSize: "18px",
+            color: "#475569",
+            cursor: "pointer",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+          title="Cerrar"
+        >
+          ×
+        </button>
+      </div>
+
+      {/* CUERPO */}
+      <div
+        style={{
+          display: "flex",
+          gap: "15px",
+          flex: 1,
+          overflow: "hidden",
+          padding: "16px 20px",
+        }}
+      >
+        {/* COLUMNA 1: Bloqueados */}
         <div
-          style={styles.overlay}
-          onClick={() => {
-            if (!saving) setRegistroEditar(null);
+          style={{
+            flex: 1.05,
+            minWidth: 0,
+            overflowY: "auto",
+            display: "flex",
+            flexDirection: "column",
+            gap: "10px",
           }}
         >
           <div
             style={{
-              ...styles.modalDetail,
-              maxWidth: "1300px",
-              width: "min(95vw, calc(100vw - 265px))",
-              height: "75vh",
-              display: "flex",
-              flexDirection: "column",
-              marginLeft: "250px",
-              padding: 0,
+              padding: "12px",
+              backgroundColor: "#ffffff",
+              borderRadius: "8px",
+              border: "1px solid #cbd5e1",
             }}
-            onClick={(e) => e.stopPropagation()}
           >
             <div
               style={{
-                display: "flex",
-                gap: "15px",
-                flex: 1,
-                overflow: "hidden",
-                padding: "20px",
+                fontSize: "10px",
+                color: "#024885",
+                fontWeight: "700",
+                marginBottom: "4px",
               }}
             >
-              {/* COLUMNA 1: Bloqueados */}
-              <div
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  overflowY: "auto",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "10px",
-                }}
-              >
+              MODALIDAD
+            </div>
+            <div
+              style={{
+                fontSize: "12.5px",
+                color: "#000000",
+                fontWeight: "700",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+              title={registroEditar.modalidad_nombre ?? ""}
+            >
+              {registroEditar.modalidad_nombre ?? "---"}
+            </div>
+          </div>
+
+          <div
+            style={{
+              backgroundColor: "#ffffff",
+              borderRadius: "8px",
+              border: "1px solid #e2e8f0",
+              overflow: "hidden",
+            }}
+          >
+            <div
+              style={{
+                padding: "9px 12px",
+                backgroundColor: "#f1f5f9",
+                borderBottom: "1px solid #e2e8f0",
+                fontSize: "11px",
+                fontWeight: "700",
+                color: "#475569",
+              }}
+            >
+              INFORMACIÓN DEL REGISTRO
+            </div>
+
+            <div style={{ padding: "2px 12px" }}>
+              {[
+                {
+                  label: "N° de Ocurrencia:",
+                  value: `${registroEditar.codigo_seguimiento ?? ""}-GSC-SGS`,
+                },
+                {
+                  label: "Apellidos y Nombres:",
+                  value: `${registroEditar.persona_nombre_completo ?? ""} - ${registroEditar.persona_dni ?? ""}`,
+                },
+                { label: "Origen:", value: registroEditar.origen_descripcion ?? "" },
+                { label: "Tipo Patrullaje:", value: registroEditar.tipo_patrullaje_nombre ?? "" },
+                { label: "Unidad:", value: registroEditar.placa_con_tipo ?? "" },
+                { label: "Efectivo PNP:", value: registroEditar.pnp_nombre_completo ?? "" },
+              ].map((item, idx, arr) => (
                 <div
+                  key={idx}
                   style={{
-                    padding: "12px",
-                    backgroundColor: "#f8fafc",
-                    borderRadius: "4px",
-                    border: "1px solid #e2e8f0",
+                    padding: "9px 0",
+                    borderBottom: idx < arr.length - 1 ? "1px solid #f1f5f9" : "none",
                   }}
                 >
+                  <div style={{ fontSize: "11px", color: "#64748b" }}>{item.label}</div>
                   <div
                     style={{
-                      fontSize: "12px",
-                      color: "#024885",
-                      fontWeight: "700",
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
+                      fontSize: "13px",
+                      fontWeight: "600",
+                      color: "#000000",
+                      wordBreak: "break-word",
                     }}
-                    title={registroEditar.modalidad_nombre ?? ""}
                   >
-                    {registroEditar.modalidad_nombre ?? ""}
+                    {item.value || "---"}
                   </div>
                 </div>
+              ))}
+            </div>
+          </div>
+        </div>
 
-                {[
-                  {
-                    label: "N° de Ocurrencia:",
-                    value: `${registroEditar.codigo_seguimiento ?? ""}-GSC-SGS`,
-                  },
-                  {
-                    label: "Apellidos y Nombres:",
-                    value: `${registroEditar.persona_nombre_completo ?? ""} - ${registroEditar.persona_dni ?? ""}`,
-                  },
-                  { label: "Origen:", value: registroEditar.origen_descripcion ?? "" },
-                  { label: "Tipo Patrullaje:", value: registroEditar.tipo_patrullaje_nombre ?? "" },
-                  { label: "Unidad:", value: registroEditar.placa_con_tipo ?? "" },
-                  { label: "Efectivo PNP:", value: registroEditar.pnp_nombre_completo ?? "" },
-                ].map((item, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      padding: "12px",
-                      border: "1px solid #e2e8f0",
-                      borderRadius: "4px",
-                      backgroundColor: "#f8fafc",
-                    }}
-                  >
-                    <div style={{ fontSize: "12px", color: "#64748b" }}>{item.label}</div>
-                    <div style={{ fontSize: "13px", fontWeight: "600", wordBreak: "break-word" }}>
-                      {item.value || "---"}
-                    </div>
-                  </div>
-                ))}
+        {/* COLUMNA 2: Fechas, Turno, Horas, Dirección */}
+        <div
+          style={{
+            flex: 1.15,
+            minWidth: 0,
+            overflowY: "auto",
+            display: "flex",
+            flexDirection: "column",
+            gap: "10px",
+          }}
+        >
+          {/* FILA FECHA + TURNO */}
+          <div style={{ display: "flex", gap: "10px" }}>
+            <div
+              style={{
+                flex: 1,
+                padding: "12px",
+                border: "1px solid #e2e8f0",
+                borderRadius: "8px",
+                backgroundColor: "#ffffff",
+              }}
+            >
+              <div
+                style={{
+                  fontSize: "11px",
+                  color: "#024885",
+                  marginBottom: "6px",
+                  fontWeight: "bold",
+                }}
+              >
+                FECHA DEL EVENTO
+              </div>
+              <input
+                type="date"
+                max={hoyStr}
+                value={
+                  registroEditar.fecha_evento && registroEditar.fecha_evento !== "S/F"
+                    ? registroEditar.fecha_evento.split("T")[0]
+                    : ""
+                }
+                onChange={(e) => {
+                  const fechaSel = e.target.value;
+                  if (fechaSel > hoyStr) {
+                    window.alert("No puedes seleccionar una fecha posterior al día de hoy.");
+                    return;
+                  }
+                  setRegistroEditar((prev) =>
+                    prev ? { ...prev, fecha_evento: fechaSel } : null
+                  );
+                }}
+                style={{
+                  width: "100%",
+                  padding: "7px 8px",
+                  border: "1px solid #cbd5e1",
+                  borderRadius: "6px",
+                  boxSizing: "border-box",
+                  fontSize: "13px",
+                  color: "#000000",
+                  backgroundColor: "#ffffff",
+                }}
+              />
+            </div>
+
+            <div
+              style={{
+                flex: 1,
+                padding: "12px",
+                border: "1px solid #e2e8f0",
+                borderRadius: "8px",
+                backgroundColor: "#ffffff",
+              }}
+            >
+              <div
+                style={{
+                  fontSize: "11px",
+                  color: MJM_BLUE,
+                  marginBottom: "6px",
+                  fontWeight: "bold",
+                }}
+              >
+                TURNO
               </div>
 
-              {/* COLUMNA 2: Fechas, Horas, Dirección */}
-              <div
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  overflowY: "auto",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "10px",
-                }}
-              >
-                <div style={{ padding: "12px", border: "1px solid #e2e8f0", borderRadius: "4px", backgroundColor: "#fff" }}>
-                  <div style={{ fontSize: "12px", color: "#024885", marginBottom: "4px", fontWeight: "bold" }}>
-                    FECHA DEL EVENTO
-                  </div>
-                  <input
-                    type="date"
-                    max={hoyStr}
-                    value={
-                      registroEditar.fecha_evento && registroEditar.fecha_evento !== "S/F"
-                        ? registroEditar.fecha_evento.split("T")[0]
-                        : ""
-                    }
-                    onChange={(e) => {
-                      const fechaSel = e.target.value;
-                      if (fechaSel > hoyStr) {
-                        window.alert("No puedes seleccionar una fecha posterior al día de hoy.");
-                        return;
+              <div style={{ display: "flex", gap: "6px" }}>
+                {[
+                  { label: "M", title: "Mañana", value: "M" },
+                  { label: "T", title: "Tarde", value: "T" },
+                  { label: "N", title: "Noche", value: "N" },
+                ].map((item) => {
+                  const activo = registroEditar.turno === item.value;
+                  return (
+                    <button
+                      key={item.value}
+                      type="button"
+                      title={item.title}
+                      onClick={() =>
+                        setRegistroEditar((prev) =>
+                          prev ? { ...prev, turno: item.value } : null
+                        )
                       }
-                      setRegistroEditar((prev) =>
-                        prev ? { ...prev, fecha_evento: fechaSel } : null
-                      );
-                    }}
-                    style={{
-                      width: "100%",
-                      padding: "8px",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: "4px",
-                      boxSizing: "border-box",
-                    }}
-                  />
-                </div>
-
-                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                  {(["hora_alerta", "hora_llegada", "hora_repliegue"] as const).map((campo) => (
-                    <div
-                      key={campo}
                       style={{
-                        padding: "10px",
-                        border: "1px solid #e2e8f0",
-                        borderRadius: "4px",
-                        backgroundColor: "#fff",
+                        flex: 1,
+                        padding: "7px 0",
+                        borderRadius: "6px",
+                        border: `1.5px solid ${activo ? MJM_BLUE : "#cbd5e1"}`,
+                        backgroundColor: activo ? MJM_BLUE : "#f8fafc",
+                        color: activo ? "#ffffff" : MJM_BLUE,
+                        fontWeight: "bold",
+                        fontSize: "13px",
+                        cursor: "pointer",
                       }}
                     >
-                      <div style={{ fontSize: "11px", color: "#024885", marginBottom: "4px", fontWeight: "bold" }}>
-                        {campo.replace("_", " ").toUpperCase()}
-                      </div>
-                      <input
-                        type="time"
-                        style={{
-                          border: "1px solid #cbd5e1",
-                          borderRadius: "4px",
-                          padding: "4px",
-                          width: "100%",
-                          boxSizing: "border-box",
-                        }}
-                        value={String(registroEditar[campo] ?? "").slice(0, 5)}
-                        onChange={(e) =>
-                          setRegistroEditar((prev) =>
-                            prev ? { ...prev, [campo]: e.target.value } : null
-                          )
-                        }
-                      />
-                    </div>
-                  ))}
-                </div>
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
 
-                {tiemposEdicionInvalidos && (
+          {/* FILA HORAS EN 3 COLUMNAS */}
+          <div
+            style={{
+              padding: "12px",
+              border: `1px solid ${tiemposEdicionInvalidos ? "#fca5a5" : "#e2e8f0"}`,
+              borderRadius: "8px",
+              backgroundColor: "#ffffff",
+            }}
+          >
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "8px" }}>
+              {(["hora_alerta", "hora_llegada", "hora_repliegue"] as const).map((campo) => (
+                <div key={campo}>
                   <div
                     style={{
-                      backgroundColor: "#FFF5F5",
-                      borderLeft: "4px solid #D32F2F",
-                      padding: "12px",
-                      borderRadius: "4px",
-                      border: "1px solid #f5c6cb",
+                      fontSize: "10px",
+                      color: "#024885",
+                      marginBottom: "4px",
+                      fontWeight: "bold",
                     }}
                   >
-                    <div style={{ color: "#D32F2F", fontSize: "12px", fontWeight: "bold" }}>
-                      Error en secuencia o rango de tiempo
-                    </div>
-                    <div style={{ color: "#555", fontSize: "11px", marginTop: "2px" }}>
-                      Secuencia: Alerta ➔ Llegada ➔ Repliegue (máximo 12 horas en total).
-                    </div>
-                  </div>
-                )}
-
-                <div
-                  style={{
-                    padding: "12px",
-                    border: "1px solid #e2e8f0",
-                    borderRadius: "4px",
-                    backgroundColor: "#fff",
-                    flex: 1,
-                    display: "flex",
-                    flexDirection: "column",
-                  }}
-                >
-                  <div style={{ fontSize: "12px", color: "#024885", marginBottom: "4px", fontWeight: "bold" }}>
-                    DIRECCIÓN
-                  </div>
-                  <div style={{ position: "relative", width: "100%", marginBottom: "8px" }}>
-                    <input
-                      type="text"
-                      placeholder="Haga clic para seleccionar o escribir..."
-                      value={
-                        mostrarDesplegable
-                          ? filtroTexto ?? ""
-                          : registroEditar?.nombre_lugar ?? ""
-                      }
-                      onFocus={() => {
-                        setFiltroTexto("");
-                        setMostrarDesplegable(true);
-                      }}
-                      onChange={(e) => {
-                        setFiltroTexto(e.target.value);
-                        if (!mostrarDesplegable) setMostrarDesplegable(true);
-                      }}
-                      onBlur={() => {
-                        setTimeout(() => setMostrarDesplegable(false), 200);
-                      }}
-                      style={{
-                        width: "100%",
-                        padding: "8px 30px 8px 10px",
-                        border: "1px solid #cbd5e1",
-                        borderRadius: "4px",
-                        backgroundColor: "#fff",
-                        boxSizing: "border-box",
-                        fontSize: "14px",
-                      }}
-                    />
-                    <span
-                      style={{
-                        position: "absolute",
-                        right: "10px",
-                        top: "50%",
-                        transform: "translateY(-50%)",
-                        pointerEvents: "none",
-                        color: "#64748b",
-                        fontSize: "12px",
-                      }}
-                    >
-                      ▼
-                    </span>
-
-                    {mostrarDesplegable && (
-                      <div
-                        style={{
-                          position: "absolute",
-                          top: "100%",
-                          left: 0,
-                          right: 0,
-                          maxHeight: "200px",
-                          overflowY: "auto",
-                          backgroundColor: "#ffffff",
-                          border: "1px solid #cbd5e1",
-                          borderRadius: "0 0 6px 6px",
-                          boxShadow: "0px 4px 12px rgba(0, 0, 0, 0.1)",
-                          zIndex: 1000,
-                          marginTop: "2px",
-                        }}
-                      >
-                        {ubicacionesFiltradas.length > 0 ? (
-                          ubicacionesFiltradas.map((lugar, index) => (
-                            <div
-                              key={lugar.value ?? index}
-                              onMouseDown={() => {
-                                setRegistroEditar((prev) =>
-                                  prev
-                                    ? {
-                                        ...prev,
-                                        nombre_lugar: lugar.label,
-                                        id_lugar: lugar.value,
-                                      }
-                                    : null
-                                );
-                                setMostrarDesplegable(false);
-                              }}
-                              style={{
-                                padding: "10px 12px",
-                                cursor: "pointer",
-                                borderBottom: "1px solid #f1f5f9",
-                                fontSize: "13px",
-                                color: "#334155",
-                              }}
-                              onMouseEnter={(e) =>
-                                (e.currentTarget.style.backgroundColor = "#f8fafc")
-                              }
-                              onMouseLeave={(e) =>
-                                (e.currentTarget.style.backgroundColor = "#ffffff")
-                              }
-                            >
-                              {lugar.label}
-                            </div>
-                          ))
-                        ) : (
-                          <div style={{ padding: "10px", color: "#94a3b8", fontSize: "13px", textAlign: "center" }}>
-                            No se encontraron ubicaciones
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  <div style={{ fontSize: "12px", color: "#024885", marginBottom: "4px", fontWeight: "bold" }}>
-                    REFERENCIA
+                    {campo.replace("_", " ").toUpperCase()}
                   </div>
                   <input
+                    type="time"
                     style={{
+                      border: `1px solid ${tiemposEdicionInvalidos ? "#ef4444" : "#cbd5e1"}`,
+                      borderRadius: "6px",
+                      padding: "6px",
                       width: "100%",
-                      padding: "8px",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: "4px",
                       boxSizing: "border-box",
+                      fontSize: "12.5px",
+                      color: "#000000",
+                      backgroundColor: "#ffffff",
                     }}
-                    placeholder="Referencia"
-                    maxLength={300}
-                    value={registroEditar.referencia ?? ""}
+                    value={String(registroEditar[campo] ?? "").slice(0, 5)}
                     onChange={(e) =>
                       setRegistroEditar((prev) =>
-                        prev ? { ...prev, referencia: e.target.value } : null
+                        prev ? { ...prev, [campo]: e.target.value } : null
                       )
                     }
                   />
                 </div>
-              </div>
+              ))}
+            </div>
 
-              {/* COLUMNA 3: Descripción */}
+            {tiemposEdicionInvalidos && (
               <div
                 style={{
-                  flex: 1,
-                  minWidth: 0,
-                  display: "flex",
-                  flexDirection: "column",
-                  border: "1px solid #e2e8f0",
-                  borderRadius: "8px",
-                  overflow: "hidden",
-                  backgroundColor: "#fff",
+                  marginTop: "10px",
+                  backgroundColor: "#FFF5F5",
+                  borderLeft: "4px solid #D32F2F",
+                  padding: "10px 12px",
+                  borderRadius: "4px",
+                  border: "1px solid #f5c6cb",
                 }}
               >
-                <div
-                  style={{
-                    padding: "12px",
-                    backgroundColor: "#f1f5f9",
-                    fontWeight: "bold",
-                    color: "#024885",
-                    fontSize: "12px",
-                    borderBottom: "1px solid #e2e8f0",
-                    textAlign: "center",
-                  }}
-                >
-                  DATOS IMPORTANTES
+                <div style={{ color: "#D32F2F", fontSize: "12px", fontWeight: "bold" }}>
+                  Error en secuencia o rango de tiempo
                 </div>
-                <textarea
+                <div style={{ color: "#555", fontSize: "11px", marginTop: "2px" }}>
+                  Secuencia: Alerta ➔ Llegada ➔ Repliegue (máximo 12 horas en total).
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* DIRECCIÓN Y REFERENCIA */}
+          <div
+            style={{
+              padding: "12px",
+              border: "1px solid #e2e8f0",
+              borderRadius: "8px",
+              backgroundColor: "#ffffff",
+              display: "flex",
+              flexDirection: "column",
+              gap: "10px",
+            }}
+          >
+            <div>
+              <div
+                style={{
+                  fontSize: "11px",
+                  color: "#024885",
+                  marginBottom: "4px",
+                  fontWeight: "bold",
+                }}
+              >
+                DIRECCIÓN
+              </div>
+              <div style={{ position: "relative", width: "100%" }}>
+                <input
+                  type="text"
+                  placeholder="Haga clic para seleccionar o escribir..."
+                  value={
+                    mostrarDesplegable
+                      ? filtroTexto ?? ""
+                      : registroEditar?.nombre_lugar ?? ""
+                  }
+                  onFocus={() => {
+                    setFiltroTexto("");
+                    setMostrarDesplegable(true);
+                  }}
+                  onChange={(e) => {
+                    setFiltroTexto(e.target.value);
+                    if (!mostrarDesplegable) setMostrarDesplegable(true);
+                  }}
+                  onBlur={() => {
+                    setTimeout(() => setMostrarDesplegable(false), 200);
+                  }}
                   style={{
                     width: "100%",
-                    flex: 1,
-                    padding: "12px",
-                    border: "none",
-                    resize: "none",
-                    overflowY: "auto",
+                    padding: "8px 30px 8px 10px",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: "6px",
+                    backgroundColor: "#ffffff",
+                    color: "#000000",
                     boxSizing: "border-box",
-                    outline: "none",
+                    fontSize: "13px",
                   }}
-                  maxLength={1500}
-                  value={registroEditar.ocurrencia_descripcion ?? ""}
-                  onChange={(e) =>
-                    setRegistroEditar((prev) =>
-                      prev ? { ...prev, ocurrencia_descripcion: e.target.value } : null
-                    )
-                  }
                 />
-              </div>
-
-              {/* COLUMNA 4: Evidencias */}
-              <div
-                style={{
-                  width: "280px",
-                  minWidth: "280px",
-                  display: "flex",
-                  flexDirection: "column",
-                  border: "1px solid #e2e8f0",
-                  borderRadius: "8px",
-                  overflow: "hidden",
-                  backgroundColor: "#fff",
-                }}
-              >
-                <div
+                <span
                   style={{
-                    padding: "12px",
-                    backgroundColor: "#f1f5f9",
-                    fontWeight: "bold",
-                    color: "#024885",
+                    position: "absolute",
+                    right: "10px",
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    pointerEvents: "none",
+                    color: "#64748b",
                     fontSize: "12px",
-                    borderBottom: "1px solid #e2e8f0",
-                    textAlign: "center",
                   }}
                 >
-                  EVIDENCIAS ({(registroEditar.lista_fotos || []).length} / 4)
-                </div>
+                  ▼
+                </span>
 
-                <div style={{ padding: "10px", flex: 1, overflowY: "auto" }}>
-                  <input
-                    type="file"
-                    id="fileInputEvidencias"
-                    style={{ display: "none" }}
-                    accept="image/*"
-                    multiple
-                    onChange={handleFileChangeEdicion}
-                  />
-
-                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                    {(registroEditar.lista_fotos || []).map((urlFoto, index) => (
-                      <div
-                        key={index}
-                        style={{
-                          position: "relative",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          padding: "8px",
-                          backgroundColor: "#f8fafc",
-                          border: "1px solid #cbd5e1",
-                          borderRadius: "6px",
-                        }}
-                      >
-                        <a
-                          href={urlFoto}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{
-                            fontSize: "12px",
-                            fontWeight: "600",
-                            color: "#024885",
-                            textDecoration: "none",
-                          }}
-                          className="link-evidencia-edicion"
-                        >
-                          Ver Foto N° {index + 1}
-                        </a>
-
+                {mostrarDesplegable && (
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: "100%",
+                      left: 0,
+                      right: 0,
+                      maxHeight: "200px",
+                      overflowY: "auto",
+                      backgroundColor: "#ffffff",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: "0 0 6px 6px",
+                      boxShadow: "0px 4px 12px rgba(0, 0, 0, 0.1)",
+                      zIndex: 1000,
+                      marginTop: "2px",
+                    }}
+                  >
+                    {ubicacionesFiltradas.length > 0 ? (
+                      ubicacionesFiltradas.map((lugar, index) => (
                         <div
-                          className="tooltip-miniatura-edicion"
-                          style={{
-                            display: "none",
-                            position: "absolute",
-                            right: "40px",
-                            top: "50%",
-                            transform: "translateY(-50%)",
-                            padding: "4px",
-                            background: "#fff",
-                            border: "1px solid #cbd5e1",
-                            borderRadius: "6px",
-                            boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
-                            zIndex: 100,
-                            width: "90px",
-                            height: "90px",
-                          }}
-                        >
-                          <img
-                            src={urlFoto}
-                            style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "4px" }}
-                            alt={`Preview ${index + 1}`}
-                          />
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() =>
+                          key={lugar.value ?? index}
+                          onMouseDown={() => {
                             setRegistroEditar((prev) =>
                               prev
                                 ? {
                                     ...prev,
-                                    lista_fotos: (prev.lista_fotos || []).filter(
-                                      (_, i) => i !== index
-                                    ),
+                                    nombre_lugar: lugar.label,
+                                    id_lugar: lugar.value,
                                   }
                                 : null
-                            )
-                          }
-                          style={{
-                            backgroundColor: "rgba(239,68,68,0.9)",
-                            color: "#fff",
-                            border: "none",
-                            borderRadius: "50%",
-                            width: "22px",
-                            height: "22px",
-                            fontSize: "12px",
-                            cursor: "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            fontWeight: "bold",
+                            );
+                            setMostrarDesplegable(false);
                           }}
-                          title="Eliminar foto"
+                          style={{
+                            padding: "9px 12px",
+                            cursor: "pointer",
+                            borderBottom: "1px solid #f1f5f9",
+                            fontSize: "13px",
+                            color: "#334155",
+                          }}
+                          onMouseEnter={(e) =>
+                            (e.currentTarget.style.backgroundColor = "#f8fafc")
+                          }
+                          onMouseLeave={(e) =>
+                            (e.currentTarget.style.backgroundColor = "#ffffff")
+                          }
                         >
-                          ×
-                        </button>
-                      </div>
-                    ))}
-
-                    {(registroEditar.lista_fotos || []).length < 4 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          document.getElementById("fileInputEvidencias")?.click()
-                        }
+                          {lugar.label}
+                        </div>
+                      ))
+                    ) : (
+                      <div
                         style={{
-                          width: "100%",
-                          padding: "12px",
-                          borderRadius: "6px",
-                          border: "2px dashed #cbd5e1",
-                          backgroundColor: "#f8fafc",
-                          color: "#64748b",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          cursor: "pointer",
-                          fontSize: "12px",
-                          fontWeight: "bold",
-                          gap: "6px",
+                          padding: "10px",
+                          color: "#94a3b8",
+                          fontSize: "13px",
+                          textAlign: "center",
                         }}
                       >
-                        <span style={{ fontSize: "16px" }}>+</span>
-                        Agregar Foto ({(registroEditar.lista_fotos || []).length}/4)
-                      </button>
+                        No se encontraron ubicaciones
+                      </div>
                     )}
                   </div>
-                </div>
+                )}
               </div>
             </div>
 
-            <div
-              style={{
-                padding: "16px 20px",
-                display: "flex",
-                gap: "10px",
-                borderTop: "1px solid #e2e8f0",
-              }}
-            >
-              <button
-                type="button"
-                disabled={saving}
+            <div>
+              <div
                 style={{
-                  flex: 1,
-                  padding: "10px",
-                  backgroundColor: "#e2e8f0",
-                  border: "none",
-                  borderRadius: "4px",
-                  cursor: "pointer",
-                  fontWeight: "600",
-                  color: "#334155",
-                }}
-                onClick={() => setRegistroEditar(null)}
-              >
-                Cancelar
-              </button>
-
-              <button
-                type="button"
-                disabled={saving || tiemposEdicionInvalidos}
-                style={{
-                  flex: 1,
-                  padding: "10px",
-                  backgroundColor: tiemposEdicionInvalidos ? "#94a3b8" : "#024885",
-                  color: "#fff",
-                  border: "none",
-                  borderRadius: "6px",
-                  cursor: tiemposEdicionInvalidos ? "not-allowed" : "pointer",
+                  fontSize: "11px",
+                  color: "#024885",
+                  marginBottom: "4px",
                   fontWeight: "bold",
                 }}
-                onClick={() => setModalConfirmacionOpen(true)}
               >
-                Actualizar cambios
-              </button>
+                REFERENCIA
+              </div>
+              <input
+                style={{
+                  width: "100%",
+                  padding: "8px 10px",
+                  border: "1px solid #cbd5e1",
+                  borderRadius: "6px",
+                  boxSizing: "border-box",
+                  fontSize: "13px",
+                  color: "#000000",
+                  backgroundColor: "#ffffff",
+                }}
+                placeholder="Referencia"
+                maxLength={300}
+                value={registroEditar.referencia ?? ""}
+                onChange={(e) =>
+                  setRegistroEditar((prev) =>
+                    prev ? { ...prev, referencia: e.target.value } : null
+                  )
+                }
+              />
             </div>
           </div>
         </div>
-      )}
+
+        {/* COLUMNA 3: Descripción */}
+        <div
+          style={{
+            flex: 1.15,
+            minWidth: 0,
+            display: "flex",
+            flexDirection: "column",
+            border: "1px solid #e2e8f0",
+            borderRadius: "8px",
+            overflow: "hidden",
+            backgroundColor: "#ffffff",
+          }}
+        >
+          <div
+            style={{
+              padding: "11px 14px",
+              backgroundColor: "#f1f5f9",
+              fontWeight: "bold",
+              color: "#024885",
+              fontSize: "12px",
+              borderBottom: "1px solid #e2e8f0",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <span>DATOS IMPORTANTES</span>
+            <span style={{ fontSize: "11px", color: "#64748b", fontWeight: "600" }}>
+              {(registroEditar.ocurrencia_descripcion ?? "").length} / 1500
+            </span>
+          </div>
+          <textarea
+            style={{
+              width: "100%",
+              flex: 1,
+              padding: "12px",
+              border: "none",
+              resize: "none",
+              overflowY: "auto",
+              boxSizing: "border-box",
+              outline: "none",
+              fontSize: "13px",
+              lineHeight: "1.55",
+              color: "#000000",
+              backgroundColor: "#ffffff",
+              fontFamily: "inherit",
+            }}
+            maxLength={1500}
+            value={registroEditar.ocurrencia_descripcion ?? ""}
+            onChange={(e) =>
+              setRegistroEditar((prev) =>
+                prev ? { ...prev, ocurrencia_descripcion: e.target.value } : null
+              )
+            }
+          />
+        </div>
+
+        {/* COLUMNA 4: Evidencias */}
+        <div
+          style={{
+            width: "280px",
+            minWidth: "280px",
+            display: "flex",
+            flexDirection: "column",
+            border: "1px solid #e2e8f0",
+            borderRadius: "8px",
+            overflow: "hidden",
+            backgroundColor: "#ffffff",
+          }}
+        >
+          <div
+            style={{
+              padding: "11px 14px",
+              backgroundColor: "#f1f5f9",
+              fontWeight: "bold",
+              color: "#024885",
+              fontSize: "12px",
+              borderBottom: "1px solid #e2e8f0",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <span>EVIDENCIAS</span>
+            <span
+              style={{
+                backgroundColor: "#e2e8f0",
+                color: "#334155",
+                padding: "2px 8px",
+                borderRadius: "10px",
+                fontSize: "11px",
+              }}
+            >
+              {(registroEditar.lista_fotos || []).length} / 4
+            </span>
+          </div>
+
+          <div style={{ padding: "10px", flex: 1, overflowY: "auto" }}>
+            <input
+              type="file"
+              id="fileInputEvidencias"
+              style={{ display: "none" }}
+              accept="image/*"
+              multiple
+              onChange={handleFileChangeEdicion}
+            />
+
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              {(registroEditar.lista_fotos || []).map((urlFoto, index) => (
+                <div
+                  key={index}
+                  style={{
+                    position: "relative",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    padding: "8px",
+                    backgroundColor: "#f8fafc",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: "8px",
+                    gap: "8px",
+                  }}
+                >
+                  <a
+                    href={urlFoto}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      flex: 1,
+                      minWidth: 0,
+                      textDecoration: "none",
+                    }}
+                    className="link-evidencia-edicion"
+                  >
+                    <img
+                      src={urlFoto}
+                      style={{
+                        width: "44px",
+                        height: "44px",
+                        objectFit: "cover",
+                        borderRadius: "6px",
+                        border: "1px solid #cbd5e1",
+                        flexShrink: 0,
+                      }}
+                      alt={`Preview ${index + 1}`}
+                    />
+                    <span
+                      style={{
+                        fontSize: "12px",
+                        fontWeight: "600",
+                        color: "#024885",
+                      }}
+                    >
+                      Ver Foto N° {index + 1}
+                    </span>
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRegistroEditar((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              lista_fotos: (prev.lista_fotos || []).filter(
+                                (_, i) => i !== index
+                              ),
+                            }
+                          : null
+                      )
+                    }
+                    style={{
+                      backgroundColor: "rgba(239,68,68,0.9)",
+                      color: "#fff",
+                      border: "none",
+                      borderRadius: "50%",
+                      width: "22px",
+                      height: "22px",
+                      fontSize: "12px",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontWeight: "bold",
+                      flexShrink: 0,
+                    }}
+                    title="Eliminar foto"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+
+              {(registroEditar.lista_fotos || []).length < 4 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    document.getElementById("fileInputEvidencias")?.click()
+                  }
+                  style={{
+                    width: "100%",
+                    padding: "14px 12px",
+                    borderRadius: "8px",
+                    border: "2px dashed #cbd5e1",
+                    backgroundColor: "#f8fafc",
+                    color: "#024885",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    cursor: "pointer",
+                    fontSize: "12px",
+                    fontWeight: "bold",
+                    gap: "6px",
+                  }}
+                >
+                  <span style={{ fontSize: "16px" }}>+</span>
+                  Agregar Foto ({(registroEditar.lista_fotos || []).length}/4)
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* FOOTER */}
+      <div
+        style={{
+          padding: "14px 20px",
+          backgroundColor: "#ffffff",
+          display: "flex",
+          justifyContent: "flex-end",
+          gap: "10px",
+          borderTop: "1px solid #e2e8f0",
+          flexShrink: 0,
+        }}
+      >
+        <button
+          type="button"
+          disabled={saving}
+          style={{
+            padding: "10px 20px",
+            backgroundColor: "#e2e8f0",
+            border: "none",
+            borderRadius: "6px",
+            cursor: "pointer",
+            fontWeight: "600",
+            color: "#334155",
+          }}
+          onClick={() => setRegistroEditar(null)}
+        >
+          Cancelar
+        </button>
+
+        <button
+          type="button"
+          disabled={saving || tiemposEdicionInvalidos}
+          style={{
+            padding: "10px 24px",
+            backgroundColor: tiemposEdicionInvalidos ? "#94a3b8" : "#024885",
+            color: "#fff",
+            border: "none",
+            borderRadius: "6px",
+            cursor: tiemposEdicionInvalidos ? "not-allowed" : "pointer",
+            fontWeight: "bold",
+          }}
+          onClick={() => setModalConfirmacionOpen(true)}
+        >
+          Actualizar cambios
+        </button>
+      </div>
+    </div>
+  </div>
+)}
 
       {/* MODAL CONFIRMACIÓN */}
       {modalConfirmacionOpen && (

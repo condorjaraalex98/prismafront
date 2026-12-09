@@ -11,6 +11,7 @@ import {
 import {
   ActivityIndicator,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -26,15 +27,19 @@ export const API_URL =
 const MJM_BLUE = "#024885";
 const ROJO_ALERTA = "#dc2626";
 const VERDE_USO = "#15803d";
+const COLOR_LUGAR = "#0369a1";
+const COLOR_ZONA = "#0284c7";
 
 type TurnoCodigo = "M" | "T" | "N";
 type FiltroTurno = "TODOS" | TurnoCodigo;
 
 interface RegistroModalidad139Row {
   id_ocurrencia?: number;
-  fecha_registro?: string;
+  fecha_registro?: string | null;
+  hora_alerta?: string | null;
   turno: TurnoCodigo;
   sector_asignado?: string | null;
+  zona_descripcion?: string | null;
   id_origen: number;
   origen_descripcion: string;
   id_tipo_vehiculo: number;
@@ -57,19 +62,26 @@ interface FlotaTipoRow {
 interface RegistroImpreso {
   uid: string;
   persona: string;
+  lugarValido: string | null;
+  zonaValida: string | null;
+  unidadClave: string | null;
+  esLinceOCobra: boolean;
+  lugarOrden: string;
+  zonaOrden: string;
   extraCompleto: string;
   textoCompleto: string;
   placa: string | null;
   sector: string;
-  esPrimeraDePlacaRepetida: boolean;
+  esAlertaCambio: boolean;
 }
 
 interface UnidadEnUsoDetalle {
   uid: string;
   unidadClave: string;
+  esLinceOCobra: boolean;
   persona: string;
   placa: string | null;
-  esPrimeraDePlacaRepetida: boolean;
+  esAlertaCambio: boolean;
 }
 
 interface MosaicoTipoItem {
@@ -116,6 +128,79 @@ const normalizeSearch = (text: string): string =>
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
+
+function limpiarLugarValido(raw?: string | null): string | null {
+  const dirTrim = String(raw || "").trim();
+  if (!dirTrim) return null;
+  const upperNorm = normalizeSearch(dirTrim).toUpperCase();
+  if (
+    upperNorm.startsWith("OTROS") ||
+    upperNorm === "SIN LUGAR" ||
+    upperNorm === "SIN DIRECCION"
+  ) {
+    return null;
+  }
+  return dirTrim;
+}
+
+function limpiarZonaValida(raw?: string | null): string | null {
+  const zTrim = String(raw || "").trim();
+  if (!zTrim) return null;
+  const upperNorm = normalizeSearch(zTrim).toUpperCase();
+  if (
+    upperNorm.startsWith("OTROS") ||
+    upperNorm === "SIN ZONA" ||
+    upperNorm === "S/Z" ||
+    upperNorm === "SIN ASIGNAR"
+  ) {
+    return null;
+  }
+  return zTrim;
+}
+
+function formatearZonaLugarTexto(
+  zonaValida: string | null,
+  lugarValido: string | null
+): string | null {
+  if (zonaValida && lugarValido) {
+    return `${zonaValida} - (${lugarValido})`;
+  }
+  if (zonaValida) {
+    return zonaValida;
+  }
+  if (lugarValido) {
+    return `(${lugarValido})`;
+  }
+  return null;
+}
+
+function ordenarRegistrosPorLugarYZona(
+  lista: RegistroImpreso[]
+): RegistroImpreso[] {
+  return [...lista].sort((a, b) => {
+    const aTieneZona = Boolean(a.zonaOrden);
+    const bTieneZona = Boolean(b.zonaOrden);
+    if (aTieneZona !== bTieneZona) return aTieneZona ? -1 : 1;
+
+    const cmpZona = a.zonaOrden.localeCompare(b.zonaOrden, "es", {
+      numeric: true,
+      sensitivity: "base",
+    });
+    if (cmpZona !== 0) return cmpZona;
+
+    const aTieneLugar = Boolean(a.lugarOrden);
+    const bTieneLugar = Boolean(b.lugarOrden);
+    if (aTieneLugar !== bTieneLugar) return aTieneLugar ? -1 : 1;
+
+    const cmpLugar = a.lugarOrden.localeCompare(b.lugarOrden, "es", {
+      numeric: true,
+      sensitivity: "base",
+    });
+    if (cmpLugar !== 0) return cmpLugar;
+
+    return a.persona.localeCompare(b.persona, "es", { sensitivity: "base" });
+  });
+}
 
 function etiquetaTurno(turno: TurnoCodigo): string {
   if (turno === "M") return "MAÑANA";
@@ -172,10 +257,32 @@ function extraerNumeroUnidad(raw?: string | number | null): string {
   return match ? String(parseInt(match[0], 10)) : str;
 }
 
+function separarPrefijoPegado(raw: string, prefijo: "LINCE" | "COBRA"): string {
+  const limpio = String(raw || "").trim();
+  if (!limpio) return "";
+  const sinPrefijo = limpio
+    .replace(new RegExp(`^${prefijo}\\s*#?\\s*-?\\s*`, "i"), "")
+    .trim();
+  return sinPrefijo ? `${prefijo} ${sinPrefijo}` : prefijo;
+}
+
 function formatearUnidadOperativa(
   tipoVehiculoRaw: string | null | undefined,
   numeroUnidadRaw: string | number | null | undefined
 ): string | null {
+  const rawStr =
+    numeroUnidadRaw === null || numeroUnidadRaw === undefined
+      ? ""
+      : String(numeroUnidadRaw).trim();
+  const upperRaw = rawStr.toUpperCase();
+
+  if (upperRaw.startsWith("LINCE")) {
+    return separarPrefijoPegado(rawStr, "LINCE");
+  }
+  if (upperRaw.startsWith("COBRA")) {
+    return separarPrefijoPegado(rawStr, "COBRA");
+  }
+
   const nro = extraerNumeroUnidad(numeroUnidadRaw);
   if (!nro) return null;
 
@@ -185,12 +292,49 @@ function formatearUnidadOperativa(
     return `ALFA ${nro}`;
   }
   if (tipoUpper.includes("CAMION")) {
-    return `COBRA #${nro}`;
+    return `COBRA ${nro}`;
   }
   if (tipoUpper.includes("MOTO")) {
-    return `LINCE #${nro}`;
+    return `LINCE ${nro}`;
   }
   return `#${nro}`;
+}
+
+function esUnidadLinceOCobra(unidadClave: string | null): boolean {
+  if (!unidadClave) return false;
+  const upper = unidadClave.trim().toUpperCase();
+  return upper.startsWith("LINCE") || upper.startsWith("COBRA");
+}
+
+function obtenerMomentoFila(
+  row: RegistroModalidad139Row,
+  idxFallback: number
+): number {
+  const fechaStr = String(row?.fecha_registro || "").trim();
+  const horaStr = String(row?.hora_alerta || "00:00:00").trim();
+
+  let tiempoMs = 0;
+  if (fechaStr) {
+    const soloFecha = fechaStr.slice(0, 10);
+    const horaNormalizada = /^\d{1,2}:\d{2}(:\d{2})?$/.test(horaStr)
+      ? horaStr.length === 5
+        ? `${horaStr}:00`
+        : horaStr
+      : "00:00:00";
+
+    const parsedConHora = Date.parse(`${soloFecha}T${horaNormalizada}`);
+    if (!Number.isNaN(parsedConHora)) {
+      tiempoMs = parsedConHora;
+    } else {
+      const parsedFecha = Date.parse(fechaStr);
+      if (!Number.isNaN(parsedFecha)) {
+        tiempoMs = parsedFecha;
+      }
+    }
+  }
+
+  const desempate = Number(row?.id_ocurrencia) || idxFallback;
+  return tiempoMs * 100000 + desempate;
 }
 
 function emptyPorTurno(): Record<TurnoCodigo, RegistroImpreso[]> {
@@ -212,6 +356,7 @@ export default function MatrizModalidad139Screen() {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [exportandoExcel, setExportandoExcel] = useState<boolean>(false);
 
   const [modalUsoKey, setModalUsoKey] = useState<string | null>(null);
 
@@ -309,6 +454,48 @@ export default function MatrizModalidad139Screen() {
     return repetidas;
   }, [rawRows]);
 
+  const personasRepetidasSet = useMemo(() => {
+    const conteoPersona = new Map<string, number>();
+    rawRows.forEach((r) => {
+      const perNorm = normalizeSearch(
+        String(r?.persona_registro || "").trim()
+      ).toUpperCase();
+      if (!perNorm || perNorm === "SIN NOMBRE") return;
+      conteoPersona.set(perNorm, (conteoPersona.get(perNorm) || 0) + 1);
+    });
+
+    const repetidas = new Set<string>();
+    conteoPersona.forEach((cant, perNorm) => {
+      if (cant >= 2) repetidas.add(perNorm);
+    });
+    return repetidas;
+  }, [rawRows]);
+
+  const ultimaAparicionPersonaUid = useMemo(() => {
+    const mejorPorPersona = new Map<string, { uid: string; momento: number }>();
+
+    rawRows.forEach((r, idx) => {
+      const perNorm = normalizeSearch(
+        String(r?.persona_registro || "").trim()
+      ).toUpperCase();
+      if (!perNorm || perNorm === "SIN NOMBRE") return;
+
+      const uid = `${r?.id_ocurrencia ?? "row"}__${idx}`;
+      const momento = obtenerMomentoFila(r, idx);
+      const previo = mejorPorPersona.get(perNorm);
+
+      if (!previo || momento >= previo.momento) {
+        mejorPorPersona.set(perNorm, { uid, momento });
+      }
+    });
+
+    const ultimoUid = new Map<string, string>();
+    mejorPorPersona.forEach((val, key) => {
+      ultimoUid.set(key, val.uid);
+    });
+    return ultimoUid;
+  }, [rawRows]);
+
   const filasFiltradasPorNombre = useMemo(() => {
     const terms = normalizeSearch(busquedaNombre)
       .trim()
@@ -321,8 +508,8 @@ export default function MatrizModalidad139Screen() {
         formatearUnidadOperativa(r?.tipo_vehiculo, r?.numero_unidad) || "";
       const combinado = normalizeSearch(
         `${r?.persona_registro || ""} ${r?.direccion || ""} ${
-          r?.placa || ""
-        } ${normalizarSector(r?.sector_asignado)} ${unid}`
+          r?.zona_descripcion || ""
+        } ${r?.placa || ""} ${normalizarSector(r?.sector_asignado)} ${unid}`
       );
       return terms.every((t) => combinado.includes(t));
     });
@@ -350,6 +537,7 @@ export default function MatrizModalidad139Screen() {
 
         const persona =
           String(r?.persona_registro || "SIN NOMBRE").trim() || "SIN NOMBRE";
+        const personaNorm = normalizeSearch(persona).toUpperCase();
         const placaUpper = String(r?.placa || "").trim().toUpperCase() || null;
 
         let esPrimeraDePlacaRepetida = false;
@@ -361,12 +549,18 @@ export default function MatrizModalidad139Screen() {
           }
         }
 
+        const rowBaseUid = `${r?.id_ocurrencia ?? "row"}__${rIdx}`;
+        const esCambioPrevioPersona =
+          personasRepetidasSet.has(personaNorm) &&
+          ultimaAparicionPersonaUid.get(personaNorm) !== rowBaseUid;
+
         detalleLista.push({
           uid: `${r?.id_ocurrencia ?? rIdx}_${clave}_${persona}_${rIdx}`,
           unidadClave: clave,
+          esLinceOCobra: esUnidadLinceOCobra(clave),
           persona,
           placa: placaUpper,
-          esPrimeraDePlacaRepetida,
+          esAlertaCambio: esPrimeraDePlacaRepetida || esCambioPrevioPersona,
         });
       });
 
@@ -395,7 +589,14 @@ export default function MatrizModalidad139Screen() {
         disponiblesLista,
       };
     });
-  }, [flotaPorTipo, filasFiltradasPorNombre, filtroTurno, placasRepetidasSet]);
+  }, [
+    flotaPorTipo,
+    filasFiltradasPorNombre,
+    filtroTurno,
+    placasRepetidasSet,
+    personasRepetidasSet,
+    ultimaAparicionPersonaUid,
+  ]);
 
   const modalUsoTipo = useMemo(
     () => mosaicoTiposVehiculo.find((m) => m.key === modalUsoKey) || null,
@@ -446,188 +647,424 @@ export default function MatrizModalidad139Screen() {
     return map;
   }, [filasFiltradasPorNombre, filtroTurno]);
 
-  const filasMatriz = useMemo<FilaMatrizFinal[]>(() => {
-    const primeraAparicionMarcada = new Set<string>();
+  const construirMatrizParaFiltro = useCallback(
+    (turnoObjetivo: FiltroTurno) => {
+      const primeraAparicionMarcada = new Set<string>();
 
-    const construirItem = (
-      row: RegistroModalidad139Row,
-      contextoScope: string,
-      idx: number
-    ): RegistroImpreso => {
-      const persona =
-        String(row?.persona_registro || "SIN NOMBRE").trim() || "SIN NOMBRE";
+      const construirItem = (
+        row: RegistroModalidad139Row,
+        contextoScope: string,
+        idx: number
+      ): RegistroImpreso => {
+        const persona =
+          String(row?.persona_registro || "SIN NOMBRE").trim() || "SIN NOMBRE";
+        const personaNorm = normalizeSearch(persona).toUpperCase();
 
-      const dirTrim = String(row?.direccion || "").trim();
-      const direccionValida =
-        dirTrim.length > 0 && !dirTrim.toUpperCase().startsWith("OTROS")
-          ? dirTrim
-          : null;
+        const lugarValido = limpiarLugarValido(row?.direccion);
+        const zonaValida = limpiarZonaValida(row?.zona_descripcion);
 
-      const unidadClave = formatearUnidadOperativa(
-        row?.tipo_vehiculo,
-        row?.numero_unidad
-      );
+        const unidadClave = formatearUnidadOperativa(
+          row?.tipo_vehiculo,
+          row?.numero_unidad
+        );
 
-      const placaUpper = String(row?.placa || "").trim().toUpperCase() || null;
-      const sector = normalizarSector(row?.sector_asignado);
+        const placaUpper =
+          String(row?.placa || "").trim().toUpperCase() || null;
+        const sector = normalizarSector(row?.sector_asignado);
 
-      let esPrimeraDePlacaRepetida = false;
-      if (placaUpper && placasRepetidasSet.has(placaUpper)) {
-        const keyMarcado = `${contextoScope}__${placaUpper}`;
-        if (!primeraAparicionMarcada.has(keyMarcado)) {
-          primeraAparicionMarcada.add(keyMarcado);
-          esPrimeraDePlacaRepetida = true;
+        let esPrimeraDePlacaRepetida = false;
+        if (placaUpper && placasRepetidasSet.has(placaUpper)) {
+          const keyMarcado = `${contextoScope}__${placaUpper}`;
+          if (!primeraAparicionMarcada.has(keyMarcado)) {
+            primeraAparicionMarcada.add(keyMarcado);
+            esPrimeraDePlacaRepetida = true;
+          }
         }
-      }
 
-      const partesExtra: string[] = [];
-      if (direccionValida) partesExtra.push(`(${direccionValida})`);
-      if (unidadClave) partesExtra.push(`[${unidadClave}]`);
+        const rowBaseUid = `${row?.id_ocurrencia ?? "row"}__${idx}`;
+        const esCambioPrevioPersona =
+          personasRepetidasSet.has(personaNorm) &&
+          ultimaAparicionPersonaUid.get(personaNorm) !== rowBaseUid;
+        const esAlertaCambio = esPrimeraDePlacaRepetida || esCambioPrevioPersona;
 
-      const extraCompleto = partesExtra.join(" ");
-      const textoCompleto = extraCompleto
-        ? `${persona} ${extraCompleto}`
-        : persona;
+        const zonaLugarStr = formatearZonaLugarTexto(zonaValida, lugarValido);
+        const extraPartes: string[] = [];
+        if (zonaLugarStr) extraPartes.push(zonaLugarStr);
+        if (unidadClave) extraPartes.push(`[${unidadClave}]`);
 
-      return {
-        uid: `${row?.id_ocurrencia ?? idx}_${contextoScope}_${idx}`,
-        persona,
-        extraCompleto,
-        textoCompleto,
-        placa: placaUpper,
-        sector,
-        esPrimeraDePlacaRepetida,
+        const extraCompleto = extraPartes.join(" • ");
+        const textoCompleto = extraCompleto
+          ? `${persona} • ${extraCompleto}`
+          : persona;
+
+        return {
+          uid: `${row?.id_ocurrencia ?? idx}_${contextoScope}_${idx}`,
+          persona,
+          lugarValido,
+          zonaValida,
+          unidadClave,
+          esLinceOCobra: esUnidadLinceOCobra(unidadClave),
+          lugarOrden: lugarValido || "",
+          zonaOrden: zonaValida || "",
+          extraCompleto,
+          textoCompleto,
+          placa: placaUpper,
+          sector,
+          esAlertaCambio,
+        };
       };
-    };
 
-    interface AcumuladorFila {
-      porTurno: Record<TurnoCodigo, RegistroImpreso[]>;
-      porSector: Record<string, RegistroImpreso[]>;
-    }
-
-    const crearAcumulador = (): AcumuladorFila => ({
-      porTurno: emptyPorTurno(),
-      porSector: {},
-    });
-
-    const agregarAFila = (
-      acc: AcumuladorFila,
-      turno: TurnoCodigo,
-      item: RegistroImpreso
-    ) => {
-      acc.porTurno[turno].push(item);
-      if (!acc.porSector[item.sector]) {
-        acc.porSector[item.sector] = [];
+      interface AcumuladorFila {
+        porTurno: Record<TurnoCodigo, RegistroImpreso[]>;
+        porSector: Record<string, RegistroImpreso[]>;
       }
-      acc.porSector[item.sector].push(item);
-    };
 
-    const finalizarFila = (
-      key: string,
-      baseLabel: string,
-      acc: AcumuladorFila,
-      esSubUnidadMotorizado = false,
-      esCabeceraMotorizado = false
-    ): FilaMatrizFinal => {
-      const totalRegistros =
-        filtroTurno === "TODOS"
-          ? acc.porTurno.M.length + acc.porTurno.T.length + acc.porTurno.N.length
-          : acc.porTurno[filtroTurno].length;
-
-      const etiquetaIzquierda = esSubUnidadMotorizado
-        ? `↳ ${baseLabel} (${totalRegistros})`
-        : `${baseLabel} (${totalRegistros})`;
-
-      return {
-        key,
-        baseLabel,
-        etiquetaIzquierda,
-        esSubUnidadMotorizado,
-        esCabeceraMotorizado,
-        porTurno: acc.porTurno,
-        porSector: acc.porSector,
-        totalRegistros,
-      };
-    };
-
-    const patrullajesNormalesMap = new Map<string, AcumuladorFila>();
-    const motorizadoTotal = crearAcumulador();
-    const motorizadoUnidadesMap = new Map<string, AcumuladorFila>();
-
-    filasFiltradasPorNombre.forEach((row, idx) => {
-      const t = row?.turno;
-      if (t !== "M" && t !== "T" && t !== "N") return;
-      if (filtroTurno !== "TODOS" && t !== filtroTurno) return;
-
-      const patrullaje =
-        String(row?.tipo_patrullaje || "SIN ")
-          .trim()
-          .toUpperCase() || "SIN ";
-      const tipoVehiculo =
-        String(row?.tipo_vehiculo || "SIN TIPO VEHÍCULO")
-          .trim()
-          .toUpperCase() || "SIN TIPO VEHÍCULO";
-      const esMotorizado = patrullaje.includes("MOTORIZADO");
-
-      if (esMotorizado) {
-        agregarAFila(
-          motorizadoTotal,
-          t,
-          construirItem(row, "moto_header", idx)
-        );
-
-        if (!motorizadoUnidadesMap.has(tipoVehiculo)) {
-          motorizadoUnidadesMap.set(tipoVehiculo, crearAcumulador());
-        }
-        agregarAFila(
-          motorizadoUnidadesMap.get(tipoVehiculo)!,
-          t,
-          construirItem(row, `moto_u_${tipoVehiculo}`, idx)
-        );
-      } else {
-        if (!patrullajesNormalesMap.has(patrullaje)) {
-          patrullajesNormalesMap.set(patrullaje, crearAcumulador());
-        }
-        agregarAFila(
-          patrullajesNormalesMap.get(patrullaje)!,
-          t,
-          construirItem(row, `pat_${patrullaje}`, idx)
-        );
-      }
-    });
-
-    const salida: FilaMatrizFinal[] = [];
-
-    Array.from(patrullajesNormalesMap.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .forEach(([patrullaje, acc]) => {
-        salida.push(
-          finalizarFila(`pat_${patrullaje}`, patrullaje, acc, false, false)
-        );
+      const crearAcumulador = (): AcumuladorFila => ({
+        porTurno: emptyPorTurno(),
+        porSector: {},
       });
 
-    const tieneMotorizado =
-      motorizadoTotal.porTurno.M.length +
-        motorizadoTotal.porTurno.T.length +
-        motorizadoTotal.porTurno.N.length >
-      0;
+      const agregarAFila = (
+        acc: AcumuladorFila,
+        turno: TurnoCodigo,
+        item: RegistroImpreso
+      ) => {
+        acc.porTurno[turno].push(item);
+        if (!acc.porSector[item.sector]) {
+          acc.porSector[item.sector] = [];
+        }
+        acc.porSector[item.sector].push(item);
+      };
 
-    if (tieneMotorizado) {
-      salida.push(
-        finalizarFila("moto_header", "MOTORIZADO", motorizadoTotal, false, true)
-      );
+      const finalizarFila = (
+        key: string,
+        baseLabel: string,
+        acc: AcumuladorFila,
+        esSubUnidadMotorizado = false,
+        esCabeceraMotorizado = false
+      ): FilaMatrizFinal => {
+        const porTurnoOrdenado: Record<TurnoCodigo, RegistroImpreso[]> = {
+          M: ordenarRegistrosPorLugarYZona(acc.porTurno.M),
+          T: ordenarRegistrosPorLugarYZona(acc.porTurno.T),
+          N: ordenarRegistrosPorLugarYZona(acc.porTurno.N),
+        };
 
-      Array.from(motorizadoUnidadesMap.entries())
+        const porSectorOrdenado: Record<string, RegistroImpreso[]> = {};
+        Object.entries(acc.porSector).forEach(([sec, lista]) => {
+          porSectorOrdenado[sec] = ordenarRegistrosPorLugarYZona(lista);
+        });
+
+        const totalRegistros =
+          turnoObjetivo === "TODOS"
+            ? porTurnoOrdenado.M.length +
+              porTurnoOrdenado.T.length +
+              porTurnoOrdenado.N.length
+            : porTurnoOrdenado[turnoObjetivo].length;
+
+        const etiquetaIzquierda = esSubUnidadMotorizado
+          ? `↳ ${baseLabel} (${totalRegistros})`
+          : `${baseLabel} (${totalRegistros})`;
+
+        return {
+          key,
+          baseLabel,
+          etiquetaIzquierda,
+          esSubUnidadMotorizado,
+          esCabeceraMotorizado,
+          porTurno: porTurnoOrdenado,
+          porSector: porSectorOrdenado,
+          totalRegistros,
+        };
+      };
+
+      const patrullajesNormalesMap = new Map<string, AcumuladorFila>();
+      const motorizadoTotal = crearAcumulador();
+      const motorizadoUnidadesMap = new Map<string, AcumuladorFila>();
+
+      filasFiltradasPorNombre.forEach((row, idx) => {
+        const t = row?.turno;
+        if (t !== "M" && t !== "T" && t !== "N") return;
+        if (turnoObjetivo !== "TODOS" && t !== turnoObjetivo) return;
+
+        const patrullaje =
+          String(row?.tipo_patrullaje || "SIN ")
+            .trim()
+            .toUpperCase() || "SIN ";
+        const tipoVehiculo =
+          String(row?.tipo_vehiculo || "SIN TIPO VEHÍCULO")
+            .trim()
+            .toUpperCase() || "SIN TIPO VEHÍCULO";
+        const esMotorizado = patrullaje.includes("MOTORIZADO");
+
+        if (esMotorizado) {
+          agregarAFila(
+            motorizadoTotal,
+            t,
+            construirItem(row, "moto_header", idx)
+          );
+
+          if (!motorizadoUnidadesMap.has(tipoVehiculo)) {
+            motorizadoUnidadesMap.set(tipoVehiculo, crearAcumulador());
+          }
+          agregarAFila(
+            motorizadoUnidadesMap.get(tipoVehiculo)!,
+            t,
+            construirItem(row, `moto_u_${tipoVehiculo}`, idx)
+          );
+        } else {
+          if (!patrullajesNormalesMap.has(patrullaje)) {
+            patrullajesNormalesMap.set(patrullaje, crearAcumulador());
+          }
+          agregarAFila(
+            patrullajesNormalesMap.get(patrullaje)!,
+            t,
+            construirItem(row, `pat_${patrullaje}`, idx)
+          );
+        }
+      });
+
+      const salida: FilaMatrizFinal[] = [];
+
+      Array.from(patrullajesNormalesMap.entries())
         .sort(([a], [b]) => a.localeCompare(b))
-        .forEach(([unidadName, acc]) => {
+        .forEach(([patrullaje, acc]) => {
           salida.push(
-            finalizarFila(`moto_u_${unidadName}`, unidadName, acc, true, false)
+            finalizarFila(`pat_${patrullaje}`, patrullaje, acc, false, false)
           );
         });
-    }
 
-    return salida;
-  }, [filasFiltradasPorNombre, filtroTurno, placasRepetidasSet]);
+      const tieneMotorizado =
+        motorizadoTotal.porTurno.M.length +
+          motorizadoTotal.porTurno.T.length +
+          motorizadoTotal.porTurno.N.length >
+        0;
+
+      if (tieneMotorizado) {
+        salida.push(
+          finalizarFila(
+            "moto_header",
+            "MOTORIZADO",
+            motorizadoTotal,
+            false,
+            true
+          )
+        );
+
+        Array.from(motorizadoUnidadesMap.entries())
+          .sort(([a], [b]) => a.localeCompare(b))
+          .forEach(([unidadName, acc]) => {
+            salida.push(
+              finalizarFila(`moto_u_${unidadName}`, unidadName, acc, true, false)
+            );
+          });
+      }
+
+      return salida;
+    },
+    [
+      filasFiltradasPorNombre,
+      placasRepetidasSet,
+      personasRepetidasSet,
+      ultimaAparicionPersonaUid,
+    ]
+  );
+
+  const filasMatriz = useMemo<FilaMatrizFinal[]>(
+    () => construirMatrizParaFiltro(filtroTurno),
+    [construirMatrizParaFiltro, filtroTurno]
+  );
+
+  const construirFilasHojaUnRegistroPorFila = useCallback(
+    (
+      tituloHoja: string,
+      columnas: string[],
+      extraerCeldasFila: (fila: FilaMatrizFinal) => string[][]
+    ): (string | number)[][] => {
+      const hojaRows: (string | number)[][] = [
+        [`REPORTE DE SERVICIO - DÍA ${fechaSeleccionada} (${tituloHoja})`],
+        [`Fecha de servicio: ${fechaSeleccionada} | Vista: ${tituloHoja}`],
+        [],
+        columnas,
+      ];
+
+      filasMatriz.forEach((fila) => {
+        if (fila.esCabeceraMotorizado) {
+          hojaRows.push([
+            fila.etiquetaIzquierda,
+            ...columnas.slice(1).map(() => ""),
+          ]);
+          return;
+        }
+
+        const listasPorColumna = extraerCeldasFila(fila);
+        const maxRegistros = Math.max(
+          1,
+          ...listasPorColumna.map((lista) => lista.length)
+        );
+
+        for (let rIdx = 0; rIdx < maxRegistros; rIdx++) {
+          const etiquetaCol0 = rIdx === 0 ? fila.etiquetaIzquierda : "";
+          const valoresCols = listasPorColumna.map((lista) => lista[rIdx] ?? "");
+          hojaRows.push([etiquetaCol0, ...valoresCols]);
+        }
+      });
+
+      return hojaRows;
+    },
+    [fechaSeleccionada, filasMatriz]
+  );
+
+  const handleExportarExcel = useCallback(async () => {
+    if (exportandoExcel || filasMatriz.length === 0) return;
+    setExportandoExcel(true);
+
+    try {
+      const matricesPorTurno: Record<TurnoCodigo, FilaMatrizFinal[]> = {
+        M: construirMatrizParaFiltro("M"),
+        T: construirMatrizParaFiltro("T"),
+        N: construirMatrizParaFiltro("N"),
+      };
+
+      const construirHojaTurno = (turno: TurnoCodigo, nombreTurno: string) => {
+        const filasTurno = matricesPorTurno[turno];
+        const sectores = Array.from(
+          new Set(
+            filasFiltradasPorNombre
+              .filter((r) => r?.turno === turno)
+              .map((r) => normalizarSector(r?.sector_asignado))
+          )
+        ).sort((a, b) =>
+          a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })
+        );
+        const listaSectores = sectores.length > 0 ? sectores : ["SIN SECTOR"];
+
+        const encabezados = [
+          "PATRULLAJE / UNIDAD",
+          ...listaSectores.map((sec) => {
+            const totalSec = filasTurno.reduce(
+              (acc, f) =>
+                f.esCabeceraMotorizado
+                  ? acc
+                  : acc + (f.porSector[sec]?.length || 0),
+              0
+            );
+            return `${sec} (${totalSec})`;
+          }),
+        ];
+
+        const datos: (string | number)[][] = [
+          [
+            `REPORTE DE SERVICIO - DÍA ${fechaSeleccionada} • TURNO ${nombreTurno}`,
+          ],
+          [`Fecha: ${fechaSeleccionada} • Turno: ${nombreTurno}`],
+          [],
+          encabezados,
+        ];
+
+        filasTurno.forEach((fila) => {
+          if (fila.esCabeceraMotorizado) {
+            datos.push([
+              fila.etiquetaIzquierda,
+              ...encabezados.slice(1).map(() => ""),
+            ]);
+            return;
+          }
+
+          const porCol = listaSectores.map((sec) =>
+            (fila.porSector[sec] || []).map((it) => it.textoCompleto)
+          );
+          const maxLen = Math.max(1, ...porCol.map((arr) => arr.length));
+
+          for (let i = 0; i < maxLen; i++) {
+            datos.push([
+              i === 0 ? fila.etiquetaIzquierda : "",
+              ...porCol.map((arr) => arr[i] ?? ""),
+            ]);
+          }
+        });
+
+        return { datos, colCount: encabezados.length };
+      };
+
+      const hojaTodos = construirFilasHojaUnRegistroPorFila(
+        "TODOS LOS TURNOS",
+        [
+          "PATRULLAJE / UNIDAD",
+          `MAÑANA (${totalesTurno.M})`,
+          `TARDE (${totalesTurno.T})`,
+          `NOCHE (${totalesTurno.N})`,
+        ],
+        (fila) => [
+          fila.porTurno.M.map((it) => it.textoCompleto),
+          fila.porTurno.T.map((it) => it.textoCompleto),
+          fila.porTurno.N.map((it) => it.textoCompleto),
+        ]
+      );
+
+      const hojaManana = construirHojaTurno("M", "MAÑANA");
+      const hojaTarde = construirHojaTurno("T", "TARDE");
+      const hojaNoche = construirHojaTurno("N", "NOCHE");
+
+      const nombreArchivo = `${fechaSeleccionada}_reporte_servicio`;
+
+      if (Platform.OS === "web" && typeof document !== "undefined") {
+        try {
+          const XLSX = await import("xlsx");
+          const libro = XLSX.utils.book_new();
+
+          const agregarHoja = (
+            nombreHoja: string,
+            filasAoa: (string | number)[][],
+            numCols: number
+          ) => {
+            const ws = XLSX.utils.aoa_to_sheet(filasAoa);
+            ws["!cols"] = Array.from({ length: numCols }, (_, idx) => ({
+              wch: idx === 0 ? 30 : 48,
+            }));
+            XLSX.utils.book_append_sheet(libro, ws, nombreHoja);
+          };
+
+          agregarHoja("TODOS", hojaTodos, 4);
+          agregarHoja("MAÑANA", hojaManana.datos, hojaManana.colCount);
+          agregarHoja("TARDE", hojaTarde.datos, hojaTarde.colCount);
+          agregarHoja("NOCHE", hojaNoche.datos, hojaNoche.colCount);
+
+          XLSX.writeFile(libro, `${nombreArchivo}.xlsx`);
+        } catch {
+          const escaparCsv = (val: string | number) =>
+            `"${String(val ?? "").replace(/"/g, '""')}"`;
+          const csvContent = hojaTodos
+            .map((r) => r.map(escaparCsv).join(";"))
+            .join("\r\n");
+          const blob = new Blob(["\uFEFF" + csvContent], {
+            type: "text/csv;charset=utf-8;",
+          });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.setAttribute("download", `${nombreArchivo}.csv`);
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+        }
+      }
+    } catch (err) {
+      console.error("Error al exportar matriz a Excel:", err);
+    } finally {
+      if (isMountedRef.current) {
+        setExportandoExcel(false);
+      }
+    }
+  }, [
+    exportandoExcel,
+    filasMatriz,
+    construirMatrizParaFiltro,
+    filasFiltradasPorNombre,
+    construirFilasHojaUnRegistroPorFila,
+    fechaSeleccionada,
+    totalesTurno,
+  ]);
 
   const diasCalendario = useMemo(() => {
     const primerDia = new Date(calAnio, calMes, 1);
@@ -644,38 +1081,117 @@ export default function MatrizModalidad139Screen() {
   const colIzquierdaAncho = isDesktop ? 150 : 108;
 
   const renderRegistroUnAncho = (it: RegistroImpreso, esGrande = false) => {
-    const colorTexto = it.esPrimeraDePlacaRepetida
-      ? ROJO_ALERTA
-      : esGrande
-      ? MJM_BLUE
-      : "#0f172a";
+    const colorPersona = it.esAlertaCambio ? ROJO_ALERTA : MJM_BLUE;
+    const colorZona = it.esAlertaCambio ? ROJO_ALERTA : COLOR_ZONA;
+    const colorLugar = it.esAlertaCambio ? ROJO_ALERTA : COLOR_LUGAR;
 
-    return (
-      <View key={it.uid} style={styles.registroLineaUnica}>
+    const baseTextStyle = esGrande
+      ? styles.printedGrandeText
+      : styles.printedTurnoText;
+    const extraTextStyle = esGrande
+      ? styles.extraGrandeText
+      : styles.extraTurnoText;
+
+    const tieneZona = Boolean(it.zonaValida);
+    const tieneLugar = Boolean(it.lugarValido);
+
+    const contenidoFila = (
+      <View style={styles.registroInlineRow}>
         <ThemedText
           numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.7}
           style={[
-            esGrande ? styles.printedGrandeText : styles.printedTurnoText,
-            { color: colorTexto },
-            it.esPrimeraDePlacaRepetida && styles.textoPlacaRepetidaRojo,
+            baseTextStyle,
+            styles.partePrioritaria,
+            { color: colorPersona },
+            it.esAlertaCambio && styles.textoPlacaRepetidaRojo,
           ]}
         >
           • {it.persona}
-          {it.extraCompleto ? (
-            <ThemedText
-              numberOfLines={1}
-              style={[
-                esGrande ? styles.extraGrandeText : styles.extraTurnoText,
-                it.esPrimeraDePlacaRepetida && styles.textoPlacaRepetidaRojo,
-              ]}
-            >
-              {" "}
-              {it.extraCompleto}
-            </ThemedText>
-          ) : null}
         </ThemedText>
+
+        {tieneZona ? (
+          <ThemedText
+            numberOfLines={1}
+            style={[
+              extraTextStyle,
+              styles.partePrioritaria,
+              { color: colorZona },
+              it.esAlertaCambio && styles.textoPlacaRepetidaRojo,
+            ]}
+          >
+            {" "}
+            • {it.zonaValida}
+          </ThemedText>
+        ) : null}
+
+        {tieneZona && tieneLugar ? (
+          <ThemedText
+            numberOfLines={1}
+            style={[
+              extraTextStyle,
+              styles.parteNoRecortar,
+              { color: colorLugar },
+              it.esAlertaCambio && styles.textoPlacaRepetidaRojo,
+            ]}
+          >
+            {" "}
+            -
+          </ThemedText>
+        ) : null}
+
+        {tieneLugar ? (
+          <ThemedText
+            numberOfLines={1}
+            style={[
+              extraTextStyle,
+              styles.partePrioritaria,
+              { color: colorLugar },
+              it.esAlertaCambio && styles.textoPlacaRepetidaRojo,
+            ]}
+          >
+            {" "}
+            ({it.lugarValido})
+          </ThemedText>
+        ) : null}
+
+        {it.unidadClave ? (
+          <ThemedText
+            numberOfLines={1}
+            style={[
+              extraTextStyle,
+              styles.parteSecundaria,
+              { color: MJM_BLUE },
+              it.esLinceOCobra && styles.textoCursiva,
+              it.esAlertaCambio && styles.textoPlacaRepetidaRojo,
+            ]}
+          >
+            {" "}
+            [{it.unidadClave}]
+          </ThemedText>
+        ) : null}
+      </View>
+    );
+
+    if (Platform.OS === "web") {
+      return (
+        <span
+          key={it.uid}
+          title={it.textoCompleto}
+          style={{
+            display: "block",
+            width: "100%",
+            overflow: "hidden",
+            cursor: "default",
+          }}
+        >
+          {contenidoFila}
+        </span>
+      );
+    }
+
+    return (
+      <View key={it.uid} style={styles.registroLineaUnica}>
+        {contenidoFila}
       </View>
     );
   };
@@ -715,14 +1231,33 @@ export default function MatrizModalidad139Screen() {
               {filtroTurno === "TODOS" ? "TODOS" : etiquetaTurno(filtroTurno)}
             </ThemedText>
           </View>
-          <TouchableOpacity
-            style={styles.refreshButton}
-            onPress={onRefresh}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="refresh" size={16} color="white" />
-            <ThemedText style={styles.refreshButtonText}>Actualizar</ThemedText>
-          </TouchableOpacity>
+
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={[
+                styles.exportButton,
+                (exportandoExcel || filasMatriz.length === 0) &&
+                  styles.buttonDisabled,
+              ]}
+              onPress={handleExportarExcel}
+              disabled={exportandoExcel || filasMatriz.length === 0}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="download-outline" size={16} color="white" />
+              <ThemedText style={styles.refreshButtonText}>
+                {exportandoExcel ? "Exportando..." : ""}
+              </ThemedText>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.refreshButton}
+              onPress={onRefresh}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="refresh" size={16} color="white" />
+              <ThemedText style={styles.refreshButtonText}>Actualizar</ThemedText>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* FECHA ÚNICA + TURNO + BUSCADOR */}
@@ -799,7 +1334,7 @@ export default function MatrizModalidad139Screen() {
             <Ionicons name="search" size={16} color="#64748b" />
             <TextInput
               style={styles.searchInput}
-              placeholder="Buscar por nombre, sector, unidad o placa..."
+              placeholder="Buscar por nombre, zona, lugar, sector, unidad o placa..."
               placeholderTextColor="#94a3b8"
               maxLength={80}
               value={busquedaNombre ?? ""}
@@ -840,7 +1375,7 @@ export default function MatrizModalidad139Screen() {
                     {item.tipo_vehiculo}
                   </ThemedText>
                   <ThemedText style={styles.mosaicoStats} numberOfLines={1}>
-                   {item.uso} en servicio
+                    {item.uso} en servicio
                   </ThemedText>
                 </TouchableOpacity>
               ))}
@@ -891,7 +1426,10 @@ export default function MatrizModalidad139Screen() {
               >
                 <View style={styles.matrixRow}>
                   <View
-                    style={[styles.headerCell, { width: colIzquierdaAncho, alignItems: "flex-start" }]}
+                    style={[
+                      styles.headerCell,
+                      { width: colIzquierdaAncho, alignItems: "flex-start" },
+                    ]}
                   >
                     <ThemedText style={styles.headerText} numberOfLines={1}>
                       
@@ -1067,8 +1605,8 @@ export default function MatrizModalidad139Screen() {
                           numberOfLines={1}
                           style={[
                             styles.enUsoModalItemVerde,
-                            u.esPrimeraDePlacaRepetida &&
-                              styles.textoPlacaRepetidaRojo,
+                            u.esLinceOCobra && styles.textoCursiva,
+                            u.esAlertaCambio && styles.textoPlacaRepetidaRojo,
                           ]}
                         >
                           • {u.unidadClave} — {u.persona}
@@ -1205,7 +1743,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    flexWrap: "wrap",
     marginBottom: 10,
+    gap: 8,
+  },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
   },
   mainTitle: {
@@ -1220,7 +1764,7 @@ const styles = StyleSheet.create({
     color: "#64748b",
     marginTop: 2,
   },
-  refreshButton: {
+  exportButton: {
     backgroundColor: MJM_BLUE,
     flexDirection: "row",
     alignItems: "center",
@@ -1228,6 +1772,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
+  },
+  refreshButton: {
+    backgroundColor: "#0369a1",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  buttonDisabled: {
+    opacity: 0.5,
   },
   refreshButtonText: { color: "white", fontSize: 11.5, fontWeight: "bold" },
   card: {
@@ -1343,7 +1899,7 @@ const styles = StyleSheet.create({
   mosaicoStats: {
     fontSize: 10.5,
     fontWeight: "800",
-     color: MJM_BLUE,
+    color: MJM_BLUE,
     marginTop: 2,
   },
   sectionCard: {
@@ -1409,6 +1965,21 @@ const styles = StyleSheet.create({
     width: "100%",
     overflow: "hidden",
   },
+  registroInlineRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    width: "100%",
+    overflow: "hidden",
+  },
+  partePrioritaria: {
+    flexShrink: 1,
+  },
+  parteSecundaria: {
+    flexShrink: 2,
+  },
+  parteNoRecortar: {
+    flexShrink: 0,
+  },
   printedTurnoText: {
     fontSize: 10.5,
     fontWeight: "800",
@@ -1416,8 +1987,7 @@ const styles = StyleSheet.create({
   },
   extraTurnoText: {
     fontSize: 10,
-    fontWeight: "600",
-    color: "#334155",
+    fontWeight: "700",
     lineHeight: 14,
   },
 
@@ -1429,13 +1999,14 @@ const styles = StyleSheet.create({
   },
   extraGrandeText: {
     fontSize: 11,
-    fontWeight: "600",
-    color: "#1e3a8a",
+    fontWeight: "700",
     lineHeight: 15.5,
+  },
+  textoCursiva: {
+    fontStyle: "italic",
   },
   textoPlacaRepetidaRojo: {
     color: ROJO_ALERTA,
-    fontWeight: "900",
   },
   dash: { fontSize: 11, color: "#cbd5e1", textAlign: "center" },
   modalOverlay: {
@@ -1493,7 +2064,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0.5,
     borderBottomColor: "#dcfce7",
   },
-enUsoModalItemVerde: {
+  enUsoModalItemVerde: {
     fontSize: 9,
     fontWeight: "800",
     color: VERDE_USO,
