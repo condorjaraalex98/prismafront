@@ -782,15 +782,7 @@ const idsVisibles = useMemo(
 
     const controller = new AbortController();
     const requestTimeout = setTimeout(() => controller.abort(), 25000);
-useEffect(() => {
 
-if (!tieneFechasSeleccionadas && busquedaPalabra) {
-
-setBusquedaPalabra("");
-
-}
-
-}, [tieneFechasSeleccionadas, busquedaPalabra]); 
     const prepararPersonaBD = (persona: any, esVictima: boolean) => {
       const campoNombre = esVictima ? "nombre_victima" : "nombre_agresor";
       const campoPlaca = esVictima ? "placa_victima" : "placa_agresor";
